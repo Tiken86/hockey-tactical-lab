@@ -39,7 +39,6 @@ test('Fase 1 enseña el objetivo y la guía recorre todas las pestañas', async 
   const pestañas = [
     ['Los 3 tipos de tarea', 'Ruta de pase con oposición pasiva'],
     ['Diseñar con criterio', 'Las 4 decisiones de cada tarea'],
-    ['Ejemplo resuelto', 'Nivel 3 de 3 · Tarea Especial'],
     ['Comportamientos', 'Fijar y pasar'],
     ['Errores y evaluación', 'C2 · Coherencia del gradiente'],
   ];
@@ -47,6 +46,8 @@ test('Fase 1 enseña el objetivo y la guía recorre todas las pestañas', async 
     await g.getByRole('button', { name: pestaña, exact: true }).click();
     await expect(g.getByText(texto)).toBeVisible();
   }
+  // Sin ejemplo resuelto: el profesor quiere debate en la exposición
+  await expect(g.getByRole('button', { name: /Ejemplo/ })).toHaveCount(0);
 
   await A.keyboard.press('Escape');
   await expect(g).toHaveCount(0);
@@ -75,7 +76,7 @@ test('la guía sigue abierta y en su sitio cuando un compañero escribe', async 
   await expect(g.getByText('Presión tras pérdida (3 s)')).toHaveCount(0);
 });
 
-test('el editor de tarea enseña los 3 ejes del tipo y abre el ejemplo', async ({ browser }) => {
+test('el editor de tarea enseña los 3 ejes del tipo y abre la comparación de tipos', async ({ browser }) => {
   backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MPP', analysis: [analisis] });
   const A = await alumno(browser);
   await A.getByRole('button', { name: 'Ir al Diseño de Tareas' }).click();
@@ -85,8 +86,8 @@ test('el editor de tarea enseña los 3 ejes del tipo y abre el ejemplo', async (
   await expect(A.getByText('Diseñando: Tarea Estructurada')).toBeVisible();
   await expect(A.getByText('3v2 con finalización y reinicio')).toBeVisible();
 
-  await A.getByRole('button', { name: 'ver ejemplo resuelto' }).click();
-  await expect(dialogo(A).getByText('Salida de presión')).toBeVisible();
+  await A.getByRole('button', { name: 'comparar los 3 tipos' }).click();
+  await expect(dialogo(A).getByText('Los 3 ejes')).toBeVisible();
 });
 
 test('Planning pide 3 tareas: sin competitiva en la app ni en la guía', async ({ browser }) => {
@@ -97,7 +98,7 @@ test('Planning pide 3 tareas: sin competitiva en la app ni en la guía', async (
   await expect(A.getByText('Completad las 3 tareas')).toBeVisible();
   await expect(A.getByText('Tarea Especial').first()).toBeVisible();
   await A.getByRole('button', { name: 'Guía', exact: true }).click();
-  for (const t of ['Los 3 tipos de tarea', 'Ejemplo resuelto', 'Errores y evaluación']) {
+  for (const t of ['Los 3 tipos de tarea', 'Errores y evaluación']) {
     await dialogo(A).getByRole('button', { name: t, exact: true }).click();
     await expect(dialogo(A).getByText(/ompetitiva/)).toHaveCount(0);
   }

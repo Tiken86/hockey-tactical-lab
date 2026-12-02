@@ -459,21 +459,7 @@
           ['Reglas', 'Marcador condicionado', 'El equipo que pierde: más afán por recuperar y ritmo más alto']
         ];
 
-        const EJEMPLO = {
-          momento: 'Salida de presión',
-          analisis: [
-            ['Situación', 'El rival presiona alto tras pérdida. Hay que iniciar desde zona defensiva y superar la 1.ª línea de presión.'],
-            ['Causa', 'Líneas de pase cerradas, apoyos estáticos y orientación de cuerpo pobre. Falta el tercer hombre.'],
-            ['Solución', 'Crear líneas de pase con apoyos orientados, fijar para liberar el lado contrario, usar el tercer hombre.'],
-            ['Comportamiento', 'Apoyos entre líneas, cuerpo abierto, decisión rápida: romper la presión con pase + apoyo.']
-          ],
-          niveles: [
-            { tipo: 'Dirigida', organizacion: 'Tríos en triángulo. Pase y reorientación con secuencia fija. Sin oposición (o pasiva).', norma: 'Recepción de cuerpo abierto antes de cada pase. 2 toques máx.', foco: 'Calidad del gesto: empuje preciso y primer control hacia el espacio libre.' },
-            { tipo: 'Estructurada', organizacion: '4v2 en zona acotada (rondo posicional). Superioridad para que salga el comportamiento.', norma: 'Obligatorio usar el tercer hombre antes de «salir» por una línea. Máx. 2 toques.', foco: 'Decisión correcta: a quién paso según dónde aprieta el rival.' },
-            { tipo: 'Especial', organizacion: 'Salida continua, números ajustados: 5v4 + portero. Sin superioridad de goleada.', norma: 'Continuidad (la clave): si pierdes, defiendes y recuperas; las fases rotan. La bola solo se repone si sale.', foco: 'Romper la presión y entrar en zona, viviendo las fases reales del momento.' }
-          ]
-        };
-
+        // Sin ejemplo resuelto a propósito (decisión del profesor, 02-12-2026): las tareas se debaten en la exposición.
         const COMPORTAMIENTOS = {
           MPP: [
             { nombre: 'Fijar y pasar', que: 'El poseedor ataca un espacio para provocar movimientos de defensas que dejen libres líneas de pase.', cuando: 'Un defensor duda entre ir al poseedor o a su marca, y tenemos igualdad o superioridad cerca de la bola.', error: 'Pasar antes de fijar (el defensor llega a los dos) o fijar tarde y perder la bola en el tackle.', provocar: 'Reglamento: el pase que supera a un defensor fijado vale punto.' },
@@ -516,7 +502,6 @@
           ['objetivo', 'Qué hay que hacer'],
           ['tipos', 'Los 3 tipos de tarea'],
           ['criterio', 'Diseñar con criterio'],
-          ['ejemplo', 'Ejemplo resuelto'],
           ['comportamientos', 'Comportamientos'],
           ['evaluacion', 'Errores y evaluación']
         ];
@@ -613,24 +598,6 @@
                       <p className="mt-3 text-slate-500">Elementos formales: espacio, tiempo, meta y móvil, compañeros y adversarios, reglamento.</p>
                     </div>)}
 
-                    {tab === 'ejemplo' && (<div>
-                      <p className="mb-4">Un problema resuelto tres veces: <b>{EJEMPLO.momento}</b>.</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
-                        {EJEMPLO.analisis.map(([k, v]) => (
-                          <div key={k} className="bg-slate-50 border border-slate-200 rounded-lg p-3"><p className="text-xs font-bold uppercase text-slate-500">{k}</p><p>{v}</p></div>
-                        ))}
-                      </div>
-                      <div className="space-y-3">
-                        {EJEMPLO.niveles.map((n, i) => (
-                          <div key={i} className="border-l-4 border-lime-500 bg-white border border-slate-200 rounded-r-lg p-3">
-                            <p className="font-black text-slate-900">Nivel {i + 1} de {EJEMPLO.niveles.length} · Tarea {n.tipo}</p>
-                            <p><b>Organización:</b> {n.organizacion}</p>
-                            <p><b>Norma:</b> {n.norma}</p>
-                            <p><b>Foco atencional:</b> {n.foco}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>)}
 
                     {tab === 'comportamientos' && (<div>
                       <div className="flex flex-wrap gap-2 mb-4">
@@ -772,7 +739,7 @@
                        {tipoDef && (
                          <p className="text-slate-500 text-xs mt-1">
                            <b>Decisión:</b> {tipoDef.decisional} · <b>Tiempo:</b> {tipoDef.temporal} · <b>Densidad:</b> {tipoDef.densidad} · <i>Ej.: {tipoDef.ejemplo}</i>
-                           {abrirGuia && <> · <button onClick={() => abrirGuia('ejemplo')} className="text-blue-600 underline">ver ejemplo resuelto</button></>}
+                           {abrirGuia && <> · <button onClick={() => abrirGuia('tipos')} className="text-blue-600 underline">comparar los 3 tipos</button></>}
                          </p>
                        )}
                     </div>
@@ -1325,7 +1292,7 @@
                     <span className={`px-3 py-1 rounded text-xs font-bold text-white w-fit ${selectedMoment.color}`}>{selectedMoment.id}</span>
                     <h2 className="text-xl md:text-2xl font-bold text-slate-800">Fase 2: Anatomía del Problema</h2>
                 </div>
-                <p className="text-slate-500 text-sm md:text-base mb-6">Mirad el vídeo y apuntad los problemas del momento: situación, causa, solución y comportamiento. Las 3 tareas de la fase siguiente tendrán que resolver estos problemas. <button onClick={() => abrirGuia('comportamientos')} className="text-blue-600 underline font-medium">Ver comportamientos de {selectedMoment.id}</button> · <button onClick={() => abrirGuia('ejemplo')} className="text-blue-600 underline font-medium">ejemplo resuelto</button></p>
+                <p className="text-slate-500 text-sm md:text-base mb-6">Mirad el vídeo y apuntad los problemas del momento: situación, causa, solución y comportamiento. Las 3 tareas de la fase siguiente tendrán que resolver estos problemas. <button onClick={() => abrirGuia('comportamientos')} className="text-blue-600 underline font-medium">Ver comportamientos de {selectedMoment.id}</button></p>
 
                 {/* VÍDEO A ANALIZAR */}
                 <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border border-slate-200 mb-8">

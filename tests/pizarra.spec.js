@@ -146,6 +146,24 @@ test('color de lo nuevo y de lo seleccionado, y tamaño de todo el dibujo', asyn
   expect(Number(await ficha.getAttribute('r'))).toBeLessThan(r0); // el tamaño se guarda con el dibujo
 });
 
+test('llevar un elemento al fondo o al frente', async ({ browser }) => {
+  const p = await editorDirigida(browser);
+  await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();
+  await herramienta(p, 'Atacante').click();
+  await tocar(p, 0.5, 0.5);
+  await herramienta(p, 'Zona').click();
+  await arrastrar(p, [0.3, 0.3], [0.7, 0.7]); // la zona queda encima del atacante
+  const orden = () => pizarra(p).locator('svg [data-id]').evaluateAll(n => n.map(x => x.tagName.toLowerCase()));
+  expect(await orden()).toEqual(['g', 'rect']);
+
+  await herramienta(p, 'Mover').click();
+  await tocar(p, 0.35, 0.35);
+  await pizarra(p).getByRole('button', { name: 'Al fondo' }).click();
+  expect(await orden()).toEqual(['rect', 'g']);
+  await pizarra(p).getByRole('button', { name: 'Al frente' }).click();
+  expect(await orden()).toEqual(['g', 'rect']);
+});
+
 test('subir foto después de dibujar sustituye el dibujo', async ({ browser }) => {
   const p = await editorDirigida(browser);
   await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();

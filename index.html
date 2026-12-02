@@ -437,7 +437,7 @@
 
         const REGLAS_APP = [
           'Para guardar una tarea hace falta objetivo, reglas y al menos un análisis vinculado.',
-          '«Entregar trabajo final» se activa cuando las 3 tareas están hechas.',
+          '«Entregar trabajo final» se activa cuando las 3 tareas están hechas y están todos los integrantes con nombre y apellidos.',
           'Al entregar, nadie del grupo puede seguir editando.'
         ];
 
@@ -840,6 +840,13 @@
           const deshacer = () => { if (!hist.length) return; setEls(hist[hist.length - 1]); setHist(h => h.slice(0, -1)); setSel(null); };
           const eliminar = () => { if (!sel) return; commit(elsRef.current.filter(e => e.id !== sel)); setSel(null); };
           const girar = () => commit(elsRef.current.map(e => e.id === sel ? { ...e, rot: ((e.rot || 0) + 90) % 360 } : e));
+          // Se pinta en el orden de la lista: el último queda encima
+          const capa = (alFrente) => {
+            const el = elsRef.current.find(e => e.id === sel);
+            if (!el) return;
+            const resto = elsRef.current.filter(e => e.id !== sel);
+            commit(alFrente ? [...resto, el] : [el, ...resto]);
+          };
           const selEl = els.find(e => e.id === sel);
 
           useEffect(() => {
@@ -985,7 +992,7 @@
                 </svg>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 border-t border-slate-700 text-xs text-slate-300">
-                <span className="basis-full">{selEl ? 'Elemento seleccionado: cambia su color o elimínalo.' : ayuda}</span>
+                <span className="basis-full">{selEl ? 'Elemento seleccionado: cambia su color, llévalo al frente o al fondo, o elimínalo.' : ayuda}</span>
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Color">
                   <span className="mr-1 font-bold">Color</span>
                   {PZ_PALETA.map(([n, c]) => {
@@ -1001,6 +1008,8 @@
                 </div>
                 {selEl && (
                   <div className="ml-auto flex gap-2">
+                    <button onClick={() => capa(true)} className={`${btn} bg-slate-700 text-white`}>Al frente</button>
+                    <button onClick={() => capa(false)} className={`${btn} bg-slate-700 text-white`}>Al fondo</button>
                     {selEl.tipo === 'porteria' && <button onClick={girar} className={`${btn} bg-slate-700 text-white`}>Girar</button>}
                     <button onClick={eliminar} className={`${btn} bg-red-600 text-white`}>Eliminar</button>
                   </div>
@@ -1407,7 +1416,8 @@
           };
 
           const entregar = async () => {
-            if (!window.confirm('¿Entregar el trabajo final? El profesor lo recibirá y ya NO podréis seguir editando.')) return;
+            const lista = (data.members || []).map(m => `· ${m.nombre} ${m.apellidos}`.trim()).join('\n');
+            if (!window.confirm(`¿Entregar el trabajo final?\n\nIntegrantes:\n${lista}\n\n¿Estáis todos? Quien no salga aquí no constará en la entrega. Después ya NO podréis seguir editando.`)) return;
             try {
               // Guardar antes lo pendiente: si no, el guardado diferido llega tarde y la nube lo rechaza (YA_ENTREGADO)
               if (!(await guardarAhora())) { alert('No se pudo guardar el último cambio. Revisa la conexión e inténtalo de nuevo.'); return; }
@@ -1503,7 +1513,7 @@
             if (readOnly) return;
             const nombre = memberNombre.trim();
             const apellidos = memberApellidos.trim();
-            if (!nombre) return;
+            if (!nombre || !apellidos) return;
             updateData('members', [...(data.members || []), { id: Date.now(), nombre, apellidos }]);
             setMemberNombre('');
             setMemberApellidos('');
@@ -1867,6 +1877,14 @@
           // 3. DASHBOARD
           if (step === 3) {
             const completedCount = TIPOS.filter(t => data.tasks && data.tasks[t]).length;
+            const miembros = data.members || [];
+            const sinApellidos = miembros.filter(m => !(m.nombre || '').trim() || !(m.apellidos || '').trim());
+            const miembrosOk = miembros.length > 0 && sinApellidos.length === 0;
+            const faltaEntregar = [
+              completedCount !== N_TAREAS && `las ${N_TAREAS} tareas`,
+              miembros.length === 0 && 'los integrantes del grupo',
+              sinApellidos.length > 0 && 'apellidos de algún integrante'
+            ].filter(Boolean);
             return (
               <div className="min-h-screen bg-slate-50 p-4 md:p-6 print:hidden">
                 <StatusBadge />
@@ -1889,8 +1907,9 @@
                      </div>
                   </div>
 
-                  <div className="bg-white p-4 md:p-5 rounded-xl border border-slate-200 shadow-sm mb-6">
-                    <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wide mb-3">Integrantes del grupo</h3>
+                  <div className={`bg-white p-4 md:p-5 rounded-xl border shadow-sm mb-6 ${miembrosOk || readOnly ? 'border-slate-200' : 'border-amber-400'}`}>
+                    <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wide mb-1">Integrantes del grupo <span className="text-amber-600 normal-case">· obligatorio</span></h3>
+                    {!readOnly && <p className="text-xs text-slate-500 mb-3">Añadid a <b>todos</b> los componentes, con nombre y apellidos. Sin esto no se puede entregar; quien no esté aquí no consta en la entrega.</p>}
                     {!readOnly && (
                       <div className="flex flex-col sm:flex-row gap-2 mb-4">
                         <input type="text" placeholder="Nombre"
@@ -1901,7 +1920,7 @@
                           className="flex-1 p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:border-blue-500"
                           value={memberApellidos} onChange={(e) => setMemberApellidos(e.target.value)}
                           onKeyDown={(e) => e.key === 'Enter' && addMember()} />
-                        <button onClick={addMember} disabled={!memberNombre.trim()}
+                        <button onClick={addMember} disabled={!memberNombre.trim() || !memberApellidos.trim()}
                           className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white px-4 py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-1">
                           <Plus className="w-4 h-4" /> Añadir
                         </button>
@@ -1910,8 +1929,8 @@
                     <div className="flex flex-wrap gap-2">
                       {(data.members || []).length === 0 && <p className="text-slate-400 text-sm">Aún no hay integrantes. Añadid el nombre y apellidos de cada miembro.</p>}
                       {(data.members || []).map((m) => (
-                        <span key={m.id} className="bg-slate-100 text-slate-700 text-sm font-medium px-3 py-1.5 rounded-full flex items-center gap-2">
-                          {m.nombre} {m.apellidos}
+                        <span key={m.id} className={`text-sm font-medium px-3 py-1.5 rounded-full flex items-center gap-2 ${sinApellidos.includes(m) ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+                          {m.nombre} {m.apellidos}{sinApellidos.includes(m) && <i className="text-xs">(faltan apellidos: quitadlo y añadidlo otra vez)</i>}
                           {!readOnly && <button onClick={() => removeMember(m.id)} className="text-slate-400 hover:text-red-500" title="Quitar">✕</button>}
                         </span>
                       ))}
@@ -1951,13 +1970,16 @@
                            {completedCount === N_TAREAS ? 'Ver Informe Final' : `Completad las ${N_TAREAS} tareas`}
                         </button>
                         {!entregado && (
-                          <button onClick={entregar} disabled={completedCount !== N_TAREAS}
+                          <button onClick={entregar} disabled={faltaEntregar.length > 0}
                             className="px-6 py-3 rounded-lg font-bold text-sm md:text-base bg-lime-500 text-slate-900 hover:bg-lime-400 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
                             <CheckCircle className="w-4 h-4" /> Entregar trabajo final
                           </button>
                         )}
                      </div>
                   </div>
+                  {!entregado && faltaEntregar.length > 0 && (
+                    <p className="text-right text-xs text-amber-700 -mt-6 pb-8">Para entregar falta: {faltaEntregar.join(', ')}.</p>
+                  )}
                 </div>
               </div>
             );

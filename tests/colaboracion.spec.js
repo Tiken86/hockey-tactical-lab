@@ -148,6 +148,28 @@ test('entregar justo después de escribir: lo último también se entrega', asyn
   expect(backend.data(COD).videoUrl).toBeFalsy();
 });
 
+test('no se puede entregar sin integrantes con nombre y apellidos', async ({ browser }) => {
+  const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: null };
+  // grupo antiguo con un integrante sin apellidos
+  backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MTF', analysis: [analisis(1, 'P')], tasks, members: [{ id: 1, nombre: 'Ana', apellidos: '' }] });
+  const A = await alumno(browser);
+  await A.getByRole('button', { name: 'Ir al Diseño de Tareas' }).click();
+  const entregarBtn = A.getByRole('button', { name: 'Entregar trabajo final' });
+  await expect(entregarBtn).toBeDisabled();
+  await expect(A.getByText('Para entregar falta: apellidos de algún integrante.')).toBeVisible();
+
+  await A.getByTitle('Quitar').click();
+  await expect(A.getByText('Para entregar falta: los integrantes del grupo.')).toBeVisible();
+
+  await A.getByPlaceholder('Nombre', { exact: true }).fill('Ana');
+  const anadir = A.getByRole('button', { name: 'Añadir', exact: true });
+  await expect(anadir).toBeDisabled(); // sin apellidos no se puede añadir
+  await A.getByPlaceholder('Apellidos').fill('Pérez Gil');
+  await anadir.click();
+  await expect(entregarBtn).toBeEnabled();
+  await expect(A.getByText(/Para entregar falta/)).toHaveCount(0);
+});
+
 test('salir desde un grupo entregado (pantalla del informe) vuelve al inicio', async ({ browser }) => {
   // entrega antigua con competitiva: el informe la ignora sin romperse
   const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: tarea('COMPETITIVA') };

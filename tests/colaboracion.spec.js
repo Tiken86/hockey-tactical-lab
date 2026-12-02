@@ -147,6 +147,25 @@ test('entregar justo después de escribir: lo último también se entrega', asyn
   expect(backend.data(COD).videoUrl).toBeFalsy();
 });
 
+test('salir desde un grupo entregado (pantalla del informe) vuelve al inicio', async ({ browser }) => {
+  const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: tarea('COMPETITIVA') };
+  backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MTF', analysis: [analisis(1, 'P')], tasks }, { entregado: true });
+  const A = await alumno(browser);
+  await expect(A.getByText('Informe Técnico Final')).toBeVisible();
+  await A.getByRole('button', { name: 'Salir' }).click(); // el confirm se acepta solo
+  await expect(A.getByRole('button', { name: /Crear grupo nuevo/ })).toBeVisible();
+  expect(await A.evaluate(() => localStorage.getItem('hockey_lab_codigo_v4'))).toBeNull();
+});
+
+test('salir justo después de escribir guarda antes el último cambio', async ({ browser }) => {
+  backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MTF' });
+  const A = await alumno(browser);
+  await A.getByPlaceholder(VIDEO).fill(URL_A);
+  await A.getByRole('button', { name: 'Salir' }).click();
+  await expect(A.getByRole('button', { name: /Crear grupo nuevo/ })).toBeVisible();
+  expect(backend.data(COD).videoUrl).toBe(URL_A);
+});
+
 test('crear grupo con el código de clase y abrirlo desde otro dispositivo', async ({ browser }) => {
   const a = await abrir(browser, backend); abiertos.push(a);
   const p = a.page;

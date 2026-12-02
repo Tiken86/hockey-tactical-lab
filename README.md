@@ -10,7 +10,7 @@ Aplicación web para diseñar y analizar tareas de entrenamiento de hockey en **
 1. Abren la app (URL de GitHub Pages).
 2. **Crear grupo**: introducen el nombre del grupo + el **código de clase** que da el profesor. Reciben un **código de grupo** de 8 caracteres.
 3. **Abrir grupo**: el resto del grupo entra con ese código de grupo, desde cualquier dispositivo.
-4. Trabajan **a la vez en tiempo real**: análisis táctico y diseño de las 4 tareas. Todo se guarda solo en la nube.
+4. Trabajan **a la vez en tiempo real**: análisis táctico y diseño de las 3 tareas. Todo se guarda solo en la nube.
 5. **Entregar trabajo final**: al pulsar "Entregar", el proyecto pasa a solo-lectura y queda disponible para el profesor.
 
 Requiere conexión a internet (si se cae, la app se bloquea y reconecta sola).
@@ -25,7 +25,7 @@ Requiere conexión a internet (si se cae, la app se bloquea y reconecta sola).
 - ✅ Colaboración en tiempo real por grupo (Supabase Realtime)
 - ✅ Acceso por código de grupo, sin registro
 - ✅ Guardado automático en la nube
-- ✅ Diseño de 4 tipos de tarea (Dirigida, Estructurada, Especial, Competitiva)
+- ✅ Diseño de 3 tipos de tarea (Dirigida, Estructurada, Especial). La competitiva se quitó en 2026-27: al final los grupos exponen. `crear_grupo` en la BD aún crea `COMPETITIVA: null`; la app lo ignora.
 - ✅ Informe técnico imprimible (PDF) y exportación JSON
 - ✅ Panel del profesor con todas las entregas
 - ✅ Responsive (móvil, tablet, ordenador)

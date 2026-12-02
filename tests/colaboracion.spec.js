@@ -125,7 +125,8 @@ test('tarea: el borrador de A no se pierde cuando B guarda la misma tarea', asyn
 });
 
 test('entregar justo después de escribir: lo último también se entrega', async ({ browser }) => {
-  const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: tarea('COMPETITIVA') };
+  // COMPETITIVA: null como la crea la BD (crear_grupo): ya no se pide y no puede bloquear la entrega
+  const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: null };
   backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MTF', analysis: [analisis(1, 'P')], tasks });
   const A = await alumno(browser);
   const B = await alumno(browser);
@@ -148,6 +149,7 @@ test('entregar justo después de escribir: lo último también se entrega', asyn
 });
 
 test('salir desde un grupo entregado (pantalla del informe) vuelve al inicio', async ({ browser }) => {
+  // entrega antigua con competitiva: el informe la ignora sin romperse
   const tasks = { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: tarea('ESTRUCTURADA'), ESPECIAL: tarea('ESPECIAL'), COMPETITIVA: tarea('COMPETITIVA') };
   backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MTF', analysis: [analisis(1, 'P')], tasks }, { entregado: true });
   const A = await alumno(browser);

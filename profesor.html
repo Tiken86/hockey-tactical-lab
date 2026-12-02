@@ -35,7 +35,7 @@
         const TAREAS = {
           DIRIGIDA: 'Tarea Dirigida', ESTRUCTURADA: 'Tarea Estructurada',
           ESPECIAL: 'Tarea Especial', COMPETITIVA: 'Tarea Competitiva'
-        };
+        }; // COMPETITIVA ya no se pide (2026-27): solo sale si una entrega antigua la trae
 
         const fmtFecha = (s) => s ? new Date(s).toLocaleString('es-ES') : '—';
 
@@ -89,7 +89,7 @@
                   <div>
                     <h3 className="font-bold text-slate-700 uppercase tracking-wider text-sm mb-3 border-b pb-2">Tareas Diseñadas</h3>
                     <div className="space-y-4">
-                      {Object.keys(TAREAS).map((k) => {
+                      {Object.keys(TAREAS).filter(k => k !== 'COMPETITIVA' || tasks[k]).map((k) => {
                         const t = tasks[k];
                         if (!t) return <p key={k} className="text-slate-400 text-sm">{TAREAS[k]}: <i>no diseñada</i></p>;
                         return (

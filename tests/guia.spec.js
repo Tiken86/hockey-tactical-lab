@@ -37,9 +37,9 @@ test('Fase 1 enseña el objetivo y la guía recorre todas las pestañas', async 
   await expect(g.getByText('Paso a paso en la app')).toBeVisible();
 
   const pestañas = [
-    ['Los 4 tipos de tarea', 'Ruta de pase con oposición pasiva'],
+    ['Los 3 tipos de tarea', 'Ruta de pase con oposición pasiva'],
     ['Diseñar con criterio', 'Las 4 decisiones de cada tarea'],
-    ['Ejemplo resuelto', 'Nivel 4 de 4 · Tarea Competitiva'],
+    ['Ejemplo resuelto', 'Nivel 3 de 3 · Tarea Especial'],
     ['Comportamientos', 'Fijar y pasar'],
     ['Errores y evaluación', 'C2 · Coherencia del gradiente'],
   ];
@@ -87,6 +87,21 @@ test('el editor de tarea enseña los 3 ejes del tipo y abre el ejemplo', async (
 
   await A.getByRole('button', { name: 'ver ejemplo resuelto' }).click();
   await expect(dialogo(A).getByText('Salida de presión')).toBeVisible();
+});
+
+test('Planning pide 3 tareas: sin competitiva en la app ni en la guía', async ({ browser }) => {
+  backend.seed(COD, { ...datosVacios('Grupo'), momentId: 'MPP', analysis: [analisis] });
+  const A = await alumno(browser);
+  await A.getByRole('button', { name: 'Ir al Diseño de Tareas' }).click();
+  await expect(A.getByText('0/3')).toBeVisible();
+  await expect(A.getByText('Completad las 3 tareas')).toBeVisible();
+  await expect(A.getByText('Tarea Especial').first()).toBeVisible();
+  await A.getByRole('button', { name: 'Guía', exact: true }).click();
+  for (const t of ['Los 3 tipos de tarea', 'Ejemplo resuelto', 'Errores y evaluación']) {
+    await dialogo(A).getByRole('button', { name: t, exact: true }).click();
+    await expect(dialogo(A).getByText(/ompetitiva/)).toHaveCount(0);
+  }
+  await expect(A.getByText(/ompetitiva/)).toHaveCount(0);
 });
 
 test('«Volver» de Fase 1 lleva al análisis y no deja la pantalla en blanco', async ({ browser }) => {

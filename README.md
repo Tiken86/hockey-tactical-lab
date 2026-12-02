@@ -39,6 +39,21 @@ Requiere conexión a internet (si se cae, la app se bloquea y reconecta sola).
 
 El esquema está versionado en [`supabase/schema.sql`](supabase/schema.sql): tablas privadas (RLS deny-all) y todo el acceso vía funciones RPC. Los secretos (clave de profesor y código de clase) **no** están en el repositorio; se guardan cifrados (bcrypt) en la tabla de configuración.
 
+## Tests
+
+```
+pnpm install
+pnpm test
+```
+
+Playwright con el Chrome instalado. No tocan el Supabase real: `tests/mock-supabase.js` lo sustituye en el navegador y `tests/helpers.js` hace de servidor (grupos en memoria y reenvío del tiempo real entre pestañas). Necesitan internet para React, Babel y Tailwind.
+
+- `colaboracion.spec.js`: dos alumnos a la vez (cambios simultáneos, editar el mismo análisis o tarea, entregar justo después de escribir, crear y abrir grupo).
+- `profesor.spec.js`: clave, lista y ver una entrega.
+- `cdn.spec.js`: versiones exactas y hashes SRI correctos. Para subir una librería, cambiar la versión y recalcular el `sha384` (este test dice cuál es).
+
+Para pasar los tests a otra versión de la app: `APP_DIR=<carpeta con index.html y profesor.html> pnpm test`.
+
 ## GitHub Pages
 
 - App de alumnos: `https://TU_USUARIO.github.io/hockey-tactical-lab/`

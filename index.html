@@ -663,12 +663,6 @@
           const codigoRef = useRef(codigo);
           codigoRef.current = codigo;
           const saveTimerRef = useRef(null);
-          const stepRef = useRef(step);
-          const editingTypeRef = useRef(editingTaskType);
-          const editingAnalysisRef = useRef(editingAnalysisId);
-          useEffect(() => { stepRef.current = step; }, [step]);
-          useEffect(() => { editingTypeRef.current = editingTaskType; }, [editingTaskType]);
-          useEffect(() => { editingAnalysisRef.current = editingAnalysisId; }, [editingAnalysisId]);
 
           const readOnly = entregado;  // tras entregar, todo en solo-lectura
 
@@ -701,8 +695,10 @@
               if (payload.op === 'delete') {
                 arr = arr.filter(x => x.id !== payload.id);
               } else if (payload.item) {
-                if (editingAnalysisRef.current === payload.item.id) return prev; // no pisar lo que edito
-                arr = arr.some(x => x.id === payload.item.id)
+                // Se aplica aunque yo esté editando ese análisis: el formulario tiene su propio estado
+                // (analysisInput) y no se toca; si lo ignorase, mi siguiente guardado devolvería la nube
+                // a la versión vieja. Al pulsar "Actualizar" gana lo mío.
+                arr =arr.some(x => x.id === payload.item.id)
                   ? arr.map(x => x.id === payload.item.id ? payload.item : x)
                   : [...arr, payload.item];
               }
@@ -711,7 +707,7 @@
           };
           const onTask = ({ payload }) => {
             if (!payload || payload.sender === SENDER_ID) return;
-            if (stepRef.current === 4 && editingTypeRef.current === payload.type) return; // edito esa tarea: gana lo local
+            // Igual que en análisis: TaskEditor guarda su borrador en localData y no se reinicia al cambiar la prop
             applyRemote(prev => ({ ...prev, tasks: { ...prev.tasks, [payload.type]: payload.task } }));
           };
 

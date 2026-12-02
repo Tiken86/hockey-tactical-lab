@@ -1,0 +1,11 @@
+{
+  "name": "hockey-tactical-lab",
+  "private": true,
+  "description": "Solo para los tests; la app no tiene build (se sirve tal cual por GitHub Pages)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

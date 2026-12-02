@@ -21,3 +21,5 @@ build/
 
 # Temporales de pruebas locales
 _rttest/
+test-results/
+playwright-report/

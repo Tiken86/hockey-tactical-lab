@@ -418,8 +418,269 @@
             );
         }
 
-        function TaskEditor({ editingTaskType, existingTaskData, analysis, onSave, onCancel, StatusBadge }) {
+        // --- GUÍA DEL SEMINARIO (contenido de las sesiones S4 y del seminario, para tenerlo a mano en la app) ---
+
+        const TIPOS_TAREA = [
+          { id: 'DIRIGIDA', nombre: 'Dirigida', nivel: 'Decisión mínima · gesto o patrón', decisional: 'Específica cerrada', temporal: 'Cíclica / episódica', densidad: 'Baja', ejemplo: 'Ruta de pase con oposición pasiva' },
+          { id: 'ESTRUCTURADA', nombre: 'Estructurada', nivel: 'Decisión guiada · contexto simplificado', decisional: 'Específica cerrada / abierta', temporal: 'Episódica', densidad: 'Baja-media', ejemplo: '3v2 con finalización y reinicio' },
+          { id: 'ESPECIAL', nombre: 'Especial', nivel: 'Decisión real · momento específico', decisional: 'Específica abierta', temporal: 'Continua', densidad: 'Media', ejemplo: 'Juego reducido 5v5+2 con direccionalidad' },
+          { id: 'COMPETITIVA', nombre: 'Competitiva', nivel: 'Decisión total · formato competición', decisional: 'Específica abierta', temporal: 'Continua', densidad: 'Alta', ejemplo: '11v11 en 3/4 de campo, partido modificado' }
+        ];
+
+        const PASOS_APP = [
+          ['Crear el grupo', 'Nombre del grupo + código de clase. Recibís un código de grupo de 8 caracteres.'],
+          ['Entrar todos', 'El resto entra con ese código desde cualquier dispositivo. Editáis a la vez y se guarda solo.'],
+          ['Momento y análisis', 'Elegid el momento asignado, mirad el vídeo y apuntad los problemas: situación, rol, problema, causa y solución.'],
+          ['Diseñar las 4 tareas', 'Una de cada tipo (dirigida, estructurada, especial y competitiva), las cuatro para el mismo problema, de menos a más realista. Cada una con su diagrama.'],
+          ['Entregar y presentar', '«Entregar trabajo final» manda el trabajo al profesor. Descargad el PDF y el JSON para Moodle y preparad la defensa.']
+        ];
+
+        const REGLAS_APP = [
+          'Para guardar una tarea hace falta objetivo, reglas y al menos un análisis vinculado.',
+          '«Entregar trabajo final» se activa cuando las 4 tareas están hechas.',
+          'Al entregar, nadie del grupo puede seguir editando.'
+        ];
+
+        const DECISIONES = [
+          ['Momento del juego', '¿Qué fase o momento quiero entrenar?', 'MTF'],
+          ['Comportamiento táctico', '¿Qué comportamiento quiero provocar?', 'pase y voy + cambio de pasillo'],
+          ['Tipo de tarea (3 ejes)', '¿Con qué combinación de decisión, tiempo y densidad?', 'específica abierta + episódica + media'],
+          ['Elementos a modificar', '¿Qué elementos formales manipulo?', '3v2 en ½ campo, máximo 2 toques']
+        ];
+
+        const MODIFICACIONES = [
+          ['Espacio', 'Ampliar', 'Más desplazamientos · menos presión para maniobrar en ataque'],
+          ['Espacio', 'Reducir', 'Más 1v1 · más presión sobre el poseedor · ritmo más alto'],
+          ['Jugadores', 'Superioridad', 'Estimula las interacciones positivas · facilita la fase ofensiva'],
+          ['Jugadores', 'Inferioridad', 'Limita las interacciones positivas · dificulta la fase ofensiva'],
+          ['Porterías', 'Aumentar el número', 'Mayor aprovechamiento del espacio · más cambios de orientación'],
+          ['Porterías', 'Reducir el tamaño', 'Más precisión y selección del tiro · menos presión para maniobrar en ataque'],
+          ['Reglas', 'Limitar toques', 'Más movilidad sin bola · circulaciones más rápidas'],
+          ['Reglas', 'Marcador condicionado', 'El equipo que pierde: más afán por recuperar y ritmo más alto']
+        ];
+
+        const EJEMPLO = {
+          momento: 'Salida de presión',
+          analisis: [
+            ['Situación', 'El rival presiona alto tras pérdida. Hay que iniciar desde zona defensiva y superar la 1.ª línea de presión.'],
+            ['Causa', 'Líneas de pase cerradas, apoyos estáticos y orientación de cuerpo pobre. Falta el tercer hombre.'],
+            ['Solución', 'Crear líneas de pase con apoyos orientados, fijar para liberar el lado contrario, usar el tercer hombre.'],
+            ['Comportamiento', 'Apoyos entre líneas, cuerpo abierto, decisión rápida: romper la presión con pase + apoyo.']
+          ],
+          niveles: [
+            { tipo: 'Dirigida', organizacion: 'Tríos en triángulo. Pase y reorientación con secuencia fija. Sin oposición (o pasiva).', norma: 'Recepción de cuerpo abierto antes de cada pase. 2 toques máx.', foco: 'Calidad del gesto: empuje preciso y primer control hacia el espacio libre.' },
+            { tipo: 'Estructurada', organizacion: '4v2 en zona acotada (rondo posicional). Superioridad para que salga el comportamiento.', norma: 'Obligatorio usar el tercer hombre antes de «salir» por una línea. Máx. 2 toques.', foco: 'Decisión correcta: a quién paso según dónde aprieta el rival.' },
+            { tipo: 'Especial', organizacion: 'Salida continua, números ajustados: 5v4 + portero. Sin superioridad de goleada.', norma: 'Continuidad (la clave): si pierdes, defiendes y recuperas; las fases rotan. La bola solo se repone si sale.', foco: 'Romper la presión y entrar en zona, viviendo las fases reales del momento.' },
+            { tipo: 'Competitiva', organizacion: 'Juego real 9v9 a 3/4 de campo. Dos equipos compiten de verdad.', norma: '+1 si superas la 1.ª presión con 3 pases y entras en zona.', foco: 'Competir: el comportamiento emerge bajo presión real.' }
+          ]
+        };
+
+        const COMPORTAMIENTOS = {
+          MPP: [
+            { nombre: 'Fijar y pasar', que: 'El poseedor ataca un espacio para provocar movimientos de defensas que dejen libres líneas de pase.', cuando: 'Un defensor duda entre ir al poseedor o a su marca, y tenemos igualdad o superioridad cerca de la bola.', error: 'Pasar antes de fijar (el defensor llega a los dos) o fijar tarde y perder la bola en el tackle.', provocar: 'Reglamento: el pase que supera a un defensor fijado vale punto.' },
+            { nombre: 'Perfil orientado', que: 'Recibir con el cuerpo y el stick abiertos hacia donde queremos jugar, para ver el campo y jugar más rápido.', cuando: 'Justo antes de recibir: la bola viene hacia mí y hay espacio o un compañero por delante.', error: 'Recibir solo orientado hacia la línea de pase desde donde vino la bola.', provocar: 'Reglamento: máximo 2 toques.' },
+            { nombre: 'Ritmo de bola', que: 'Cambiar la velocidad de circulación: pases lentos para atraer al rival y aceleración para atacar el espacio que se abre.', cuando: 'El bloque rival se desplaza hacia la bola y deja libre el lado contrario o el espacio entre líneas.', error: 'Circular siempre a la misma velocidad: el rival bascula a tiempo y la posesión es horizontal sin progresar.', provocar: 'Espacio: campo ancho y corto. Reglamento: punto si la bola cambia de banda en 3 pases o menos.' }
+          ],
+          MTF: [
+            { nombre: 'Ocupación del área', que: 'Al llegar al círculo, los atacantes se reparten las zonas de remate: primer palo o desvío, punto de penalti y segundo palo.', cuando: 'La bola entra o va a entrar en el círculo por una banda o desde la línea de fondo.', error: 'Todos al primer palo o todos mirando la bola, y nadie en el segundo palo.', provocar: 'Reglamento: el gol de desvío o al 2.º palo vale doble.' },
+            { nombre: 'Verticalidad tras robo', que: 'Si se puede, el primer pase o la primera conducción tras recuperar van hacia delante, antes de que el rival se reorganice.', cuando: 'Recuperamos la bola y el rival está desequilibrado: tiene jugadores por delante de la bola y espacio a su espalda.', error: 'Pasar atrás por costumbre y dar tiempo al rival, o forzar un pase imposible y perder la bola otra vez.', provocar: 'Tiempo y reglamento: gol en menos de 6 s tras recuperar = 2 puntos. Meta: zona de llegada atacable sin pases mínimos tras robar.' },
+            { nombre: 'Pase de descarga', que: 'Pase corto de apoyo, hacia atrás o hacia un lado, para que un compañero que llega lanzado juegue de cara y cree superioridad.', cuando: 'Un compañero adelantado recibe de espaldas o presionado y no puede girarse.', error: 'Intentar girarse con el defensor encima, o descargar a un compañero que está parado.', provocar: 'Reglamento: el pivote adelantado juega a 1 toque. Jugadores: posesiones con pivotes ofensivos.' }
+          ],
+          MRO: [
+            { nombre: 'Aproximar y canalizar', que: 'Acercarse al poseedor sin lanzarse al tackle y orientarlo hacia la banda o hacia su revés, donde tiene menos opciones.', cuando: 'El rival tiene la bola controlada y no estamos en ventaja para robar.', error: 'Lanzarse al tackle (el atacante sale con ventaja) o retroceder sin orientar (el atacante elige por dónde ir).', provocar: 'Reglamento: el robo en la franja lateral vale doble. Meta: porterías centrales, para obligar a alejar el juego del centro.' },
+            { nombre: 'Juntar líneas', que: 'Reducir la distancia entre líneas y entre jugadores para que el rival no encuentre espacio entre ellos.', cuando: 'El rival tiene la bola en su campo o en la zona media y busca pasar entre nuestras líneas.', error: 'Una línea presiona y la otra se queda: aparece el espacio entre líneas que busca el rival.', provocar: 'Espacio: zona entre líneas marcada; si el rival recibe dentro, punto para él. Jugadores: inferioridad defensiva, que obliga a estar juntos.' },
+            { nombre: 'Cerrar líneas de pase', que: 'Colocarse tapando el pase más peligroso mientras se defiende al poseedor o a la marca.', cuando: 'El poseedor tiene un pase claro hacia delante o hacia dentro.', error: 'Mirar solo la bola o solo a la marca: el pase pasa por detrás.', provocar: 'Reglamento: interceptar un pase vale punto. Espacio: rondos y posesiones donde el pase interior puntúa.' }
+          ],
+          MRC: [
+            { nombre: 'Presión tras pérdida (3 s)', que: 'Quien pierde la bola y los más cercanos presionan de inmediato para recuperarla o impedir el primer pase del contraataque.', cuando: 'Acabamos de perder la bola, hay compañeros cerca y el rival todavía no la ha controlado.', error: 'Lamentarse tras la pérdida, o que presione uno solo sin ayudas.', provocar: 'Reglamento: recuperar en menos de 3 s vale punto. Para el rival: gol rápido tras robar = 2 puntos.' },
+            { nombre: 'Repliegue', que: 'Volver corriendo por dentro, hacia la portería propia, para proteger el carril central antes de intentar recuperar.', cuando: 'Hemos perdido la bola lejos y ya no podemos presionarla: el rival progresa.', error: 'Replegar por fuera o ir todos a la bola, dejando libre el carril central.', provocar: 'Meta: porterías o zonas de llegada centrales. Jugadores: oleadas con defensores que salen desde detrás (defensor tardío).' },
+            { nombre: 'Retrasar el ataque', que: 'El defensor en inferioridad no entra al tackle: retrasa al atacante hasta que llega la ayuda.', cuando: 'Estamos en inferioridad (1v2, 2v3) y la ayuda viene de camino.', error: 'Tackle precipitado en inferioridad: el atacante lo supera y queda un 2v0.', provocar: 'Jugadores: oleadas 2v1 y 3v2 con defensor tardío. Tiempo: límite de 8 s para atacar.' }
+          ]
+        };
+
+        const ERRORES = [
+          ['Cuatro temas distintos', 'Cada tarea trabaja un problema diferente y se pierde el hilo. Las cuatro deben trabajar EL MISMO momento y el mismo problema.'],
+          ['Estructurada = Especial', 'La frontera está en el realismo: la estructurada simplifica y da superioridad; la especial usa la estructura real del momento, con continuidad.'],
+          ['Competitiva sin foco', '«Jugar un partido» no basta. Necesita una regla de puntos que premie el comportamiento buscado.'],
+          ['Sin diagrama', 'Si no se dibuja, no se entiende. Cada tarea necesita su croquis (espacios, jugadores, normas).']
+        ];
+
+        const RUBRICA = [
+          ['C1 · Análisis del momento', '15 %', 'Situación, causa, solución y comportamiento bien identificados.'],
+          ['C2 · Coherencia del gradiente', '30 %', 'Las 4 tareas resuelven los mismos problemas subiendo la especificidad.'],
+          ['C3 · Diseño de tareas', '25 %', 'Organización, espacios, normas y diagrama en cada tarea.'],
+          ['C4 · Identificación de niveles', '15 %', 'Cada tarea bien clasificada; fronteras respetadas.'],
+          ['C5 · Respuesta a preguntas', '15 %', 'Responder correctamente a las preguntas del profesor y de los grupos.']
+        ];
+
+        const GUIA_TABS = [
+          ['objetivo', 'Qué hay que hacer'],
+          ['tipos', 'Los 4 tipos de tarea'],
+          ['criterio', 'Diseñar con criterio'],
+          ['ejemplo', 'Ejemplo resuelto'],
+          ['comportamientos', 'Comportamientos'],
+          ['evaluacion', 'Errores y evaluación']
+        ];
+
+        function GuideModal({ onClose, momentId, tab, setTab }) {
+            const [mom, setMom] = useState(COMPORTAMIENTOS[momentId] ? momentId : 'MPP');
+            useEffect(() => {
+              const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+              window.addEventListener('keydown', onKey);
+              return () => window.removeEventListener('keydown', onKey);
+            }, []);
+            const H = ({ children }) => <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 mt-6 first:mt-0">{children}</h3>;
+            return (
+              <div className="fixed inset-0 z-[90] bg-slate-900/70 flex items-start md:items-center justify-center p-0 md:p-6 print:hidden" onClick={onClose}>
+                <div role="dialog" aria-modal="true" aria-label="Guía del seminario" onClick={(e) => e.stopPropagation()}
+                  className="bg-white w-full max-w-4xl h-full md:h-[85vh] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+                    <div>
+                      <p className="text-[11px] font-bold text-lime-600 uppercase tracking-widest">Seminario · Del modelo a la tarea</p>
+                      <h2 className="text-lg md:text-xl font-black text-slate-800">Guía</h2>
+                    </div>
+                    <button onClick={onClose} className="text-slate-500 hover:text-slate-900 text-sm font-bold px-3 py-2 rounded-lg hover:bg-slate-100">Cerrar ✕</button>
+                  </div>
+                  <div className="flex gap-1 px-3 py-2 border-b border-slate-100 overflow-x-auto">
+                    {GUIA_TABS.map(([id, label]) => (
+                      <button key={id} onClick={() => setTab(id)}
+                        className={`whitespace-nowrap text-xs md:text-sm font-bold px-3 py-2 rounded-lg ${tab === id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>{label}</button>
+                    ))}
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-5 md:p-6 text-sm text-slate-700 leading-relaxed">
+
+                    {tab === 'objetivo' && (<div>
+                      <div className="bg-lime-50 border border-lime-200 rounded-xl p-4 mb-6">
+                        <p className="font-bold text-slate-900 text-base">Objetivo del seminario</p>
+                        <p className="mt-1">Analizar en vídeo un momento del juego, identificar qué comportamientos se pueden mejorar y diseñar <b>un ejercicio de cada tipo</b> (dirigida, estructurada, especial y competitiva) que entrene <b>ese mismo problema</b>, de menos a más realista. Después, presentar y defender las tareas.</p>
+                        <p className="mt-2 text-slate-500 text-xs">Mismo problema, distinta exigencia: + realismo · + decisión · + densidad táctica.</p>
+                      </div>
+                      <H>Paso a paso en la app</H>
+                      <ol className="space-y-3">
+                        {PASOS_APP.map(([t, d], i) => (
+                          <li key={i} className="flex gap-3">
+                            <span className="shrink-0 w-7 h-7 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                            <div><p className="font-bold text-slate-900">{t}</p><p>{d}</p></div>
+                          </li>
+                        ))}
+                      </ol>
+                      <H>Lo que pide la app</H>
+                      <ul className="list-disc pl-5 space-y-1">{REGLAS_APP.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                    </div>)}
+
+                    {tab === 'tipos' && (<div>
+                      <p className="mb-4">Las cuatro tareas recorren el eje de la <b>especificidad decisional</b>, de menos a más. La estructura temporal y la densidad táctica sirven para afinar cada una.</p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs md:text-sm border border-slate-200">
+                          <thead className="bg-slate-900 text-white"><tr>
+                            <th className="p-2">Tipo</th><th className="p-2">Decisional</th><th className="p-2">Temporal</th><th className="p-2">Densidad</th><th className="p-2">Ejemplo típico</th>
+                          </tr></thead>
+                          <tbody>{TIPOS_TAREA.map(t => (
+                            <tr key={t.id} className="border-t border-slate-200 align-top">
+                              <td className="p-2"><b>{t.nombre}</b><span className="block text-[11px] text-slate-500">{t.nivel}</span></td>
+                              <td className="p-2">{t.decisional}</td><td className="p-2">{t.temporal}</td><td className="p-2">{t.densidad}</td><td className="p-2 italic">{t.ejemplo}</td>
+                            </tr>))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <H>Los 3 ejes</H>
+                      <ul className="space-y-2">
+                        <li><b>Especificidad decisional</b> · ¿qué decisión exige? Nula, inespecífica, específica cerrada (situaciones predefinidas) o específica abierta (contexto real, con incertidumbre).</li>
+                        <li><b>Estructura temporal</b> · ¿cómo se organiza en el tiempo? Cíclica (se repite la secuencia), episódica (inicio y fin; se reinicia) o continua (el juego fluye sin cortes).</li>
+                        <li><b>Densidad táctica</b> · ¿cuánto se parece al partido? Baja (pocos jugadores, una fase), media (varios jugadores, 1-2 fases conectadas) o alta (7v7, 9v9, 11v11 con modificaciones).</li>
+                      </ul>
+                      <p className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3">Si no sabéis si una tarea es «estructurada o especial», describidla por sus ejes y ya está.</p>
+                    </div>)}
+
+                    {tab === 'criterio' && (<div>
+                      <H>Las 4 decisiones de cada tarea</H>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {DECISIONES.map(([t, q, ej], i) => (
+                          <div key={i} className="border border-slate-200 rounded-xl p-3">
+                            <p className="font-bold text-slate-900">{i + 1}. {t}</p><p className="italic text-slate-500">{q}</p><p className="mt-1 text-xs">Ej.: {ej}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-3 text-slate-500">Sin las 4 decisiones, la tarea es un ejercicio bonito. Con las 4, es entrenamiento con criterio.</p>
+                      <H>Modificar elementos formales → cambia lo que emerge</H>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs md:text-sm border border-slate-200">
+                          <thead className="bg-slate-900 text-white"><tr><th className="p-2">Elemento</th><th className="p-2">Modificación</th><th className="p-2">Consecuencias</th></tr></thead>
+                          <tbody>{MODIFICACIONES.map(([e, m, c], i) => (
+                            <tr key={i} className="border-t border-slate-200 align-top"><td className="p-2 font-bold">{e}</td><td className="p-2">{m}</td><td className="p-2">{c}</td></tr>
+                          ))}</tbody>
+                        </table>
+                      </div>
+                      <p className="mt-3 text-slate-500">Elementos formales: espacio, tiempo, meta y móvil, compañeros y adversarios, reglamento.</p>
+                    </div>)}
+
+                    {tab === 'ejemplo' && (<div>
+                      <p className="mb-4">Un problema resuelto cuatro veces: <b>{EJEMPLO.momento}</b>.</p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+                        {EJEMPLO.analisis.map(([k, v]) => (
+                          <div key={k} className="bg-slate-50 border border-slate-200 rounded-lg p-3"><p className="text-xs font-bold uppercase text-slate-500">{k}</p><p>{v}</p></div>
+                        ))}
+                      </div>
+                      <div className="space-y-3">
+                        {EJEMPLO.niveles.map((n, i) => (
+                          <div key={i} className="border-l-4 border-lime-500 bg-white border border-slate-200 rounded-r-lg p-3">
+                            <p className="font-black text-slate-900">Nivel {i + 1} de 4 · Tarea {n.tipo}</p>
+                            <p><b>Organización:</b> {n.organizacion}</p>
+                            <p><b>Norma:</b> {n.norma}</p>
+                            <p><b>Foco atencional:</b> {n.foco}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>)}
+
+                    {tab === 'comportamientos' && (<div>
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {GAME_MOMENTS.map(m => (
+                          <button key={m.id} onClick={() => setMom(m.id)}
+                            className={`text-xs font-bold px-3 py-1.5 rounded-full border ${mom === m.id ? `${m.color} text-white border-transparent` : 'border-slate-300 text-slate-600'}`}>{m.id} · {m.name}</button>
+                        ))}
+                      </div>
+                      <div className="space-y-4">
+                        {COMPORTAMIENTOS[mom].map((c) => (
+                          <div key={c.nombre} className="border border-slate-200 rounded-xl p-4">
+                            <p className="font-black text-slate-900 text-base">{c.nombre}</p>
+                            <p className="mt-1">{c.que}</p>
+                            <p className="mt-2"><b>Cuándo aparece:</b> {c.cuando}</p>
+                            <p className="mt-1"><b className="text-red-600">Error típico:</b> {c.error}</p>
+                            <p className="mt-2 bg-slate-900 text-white rounded-lg px-3 py-2 text-xs"><b className="text-lime-400 uppercase tracking-wider">Para provocarlo en una tarea</b><br />{c.provocar}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>)}
+
+                    {tab === 'evaluacion' && (<div>
+                      <H>Errores que se repiten cada año</H>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {ERRORES.map(([t, d]) => (
+                          <div key={t} className="bg-amber-50 border border-amber-200 rounded-lg p-3"><p className="font-bold text-slate-900">{t}</p><p>{d}</p></div>
+                        ))}
+                      </div>
+                      <H>Rúbrica de la entrega</H>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs md:text-sm border border-slate-200">
+                          <thead className="bg-slate-900 text-white"><tr><th className="p-2">Criterio</th><th className="p-2">Peso</th><th className="p-2">Qué se evalúa</th></tr></thead>
+                          <tbody>{RUBRICA.map(([c, p, q]) => (
+                            <tr key={c} className="border-t border-slate-200 align-top"><td className="p-2 font-bold">{c}</td><td className="p-2">{p}</td><td className="p-2">{q}</td></tr>
+                          ))}</tbody>
+                        </table>
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">Escala por criterio: excelente 100 · bien 75 · mejorable 50 · insuficiente 25 %.</p>
+                    </div>)}
+
+                  </div>
+                </div>
+              </div>
+            );
+        }
+
+        function TaskEditor({ editingTaskType, existingTaskData, analysis, onSave, onCancel, StatusBadge, guia, abrirGuia }) {
             const taskDef = TASK_DEFINITIONS[editingTaskType];
+            const tipoDef = TIPOS_TAREA.find(t => t.id === editingTaskType);
             const imageInputRef = useRef(null);
 
             // INICIALIZAR CON DATOS O BORRADOR PERSISTENTE
@@ -501,13 +762,20 @@
                 <div className="min-h-screen bg-slate-50 p-4 md:p-6 print:hidden">
                 <div className="max-w-6xl mx-auto pb-20">
                   <StatusBadge />
-                  <div className="flex items-center gap-4 mb-6">
+                  {guia}
+                  <div className="flex items-center gap-4 mb-6 pt-10 md:pt-0">
                     <button onClick={onCancel} className="p-2 hover:bg-slate-200 rounded-full"><ChevronRight className="w-6 h-6 rotate-180" /></button>
                     <div>
                        <div className="flex items-center gap-2">
                            <h2 className="text-xl md:text-2xl font-bold text-slate-800">Diseñando: {taskDef.name}</h2>
                        </div>
                        <p className="text-slate-500 text-xs md:text-sm">{taskDef.desc}</p>
+                       {tipoDef && (
+                         <p className="text-slate-500 text-xs mt-1">
+                           <b>Decisión:</b> {tipoDef.decisional} · <b>Tiempo:</b> {tipoDef.temporal} · <b>Densidad:</b> {tipoDef.densidad} · <i>Ej.: {tipoDef.ejemplo}</i>
+                           {abrirGuia && <> · <button onClick={() => abrirGuia('ejemplo')} className="text-blue-600 underline">ver ejemplo resuelto</button></>}
+                         </p>
+                       )}
                     </div>
                   </div>
 
@@ -651,6 +919,9 @@
           const [memberNombre, setMemberNombre] = useState('');
           const [memberApellidos, setMemberApellidos] = useState('');
           const [saveStatus, setSaveStatus] = useState('saved'); // 'saving', 'saved', 'error'
+          const [showGuide, setShowGuide] = useState(false);
+          const [guideTab, setGuideTab] = useState('objetivo');
+          const abrirGuia = (tab) => { setGuideTab(tab || 'objetivo'); setShowGuide(true); };
 
           // Refs para realtime (evitan closures obsoletos en los listeners del canal)
           const channelRef = useRef(null);
@@ -948,6 +1219,11 @@
 
           // --- COMPONENTES DE UI COMUNES ---
           
+          // Se pinta junto a <StatusBadge /> y no dentro: StatusBadge se redefine en cada render y la guía se remontaría (perdiendo scroll y pestaña de momento) cada vez que un compañero escribe.
+          const guia = showGuide
+            ? <GuideModal onClose={() => setShowGuide(false)} momentId={data.momentId} tab={guideTab} setTab={setGuideTab} />
+            : null;
+
           const StatusBadge = () => {
             const badge = saveStatus === 'saving'
               ? <><RefreshCw className="w-3 h-3 animate-spin text-blue-500" /> Guardando…</>
@@ -957,6 +1233,10 @@
             return (
               <>
                 <div className="fixed top-4 right-4 z-50 flex items-center gap-2 print:hidden">
+                  <button onClick={() => abrirGuia()} title="Guía del seminario"
+                    className="bg-slate-900 text-white shadow-sm rounded-full px-3 py-1 text-xs font-bold flex items-center gap-1 hover:bg-slate-700">
+                    <Info className="w-3 h-3" /> Guía
+                  </button>
                   <div className="bg-white/90 backdrop-blur shadow-sm border border-slate-200 rounded-full px-3 py-1 text-xs font-medium flex items-center gap-2">
                     {badge}
                   </div>
@@ -997,7 +1277,16 @@
           if (step === 1) return (
             <div className="min-h-screen bg-slate-50 p-4 md:p-6 print:hidden">
               <StatusBadge />
-              <div className="max-w-4xl mx-auto">
+              {guia}
+              <div className="max-w-4xl mx-auto pt-10 md:pt-0">
+                <div className="bg-slate-900 text-white rounded-xl p-4 md:p-5 mb-8 shadow-lg">
+                  <p className="text-[11px] font-bold text-lime-400 uppercase tracking-widest mb-1">Objetivo del seminario</p>
+                  <p className="text-sm md:text-base leading-relaxed">Analizad el vídeo de vuestro momento del juego, detectad qué hay que mejorar y diseñad <b>un ejercicio de cada tipo</b> (dirigida, estructurada, especial y competitiva) para <b>ese mismo problema</b>, de menos a más realista.</p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-slate-300">
+                    <span>1 · Momento</span><span>2 · Vídeo y análisis</span><span>3 · Las 4 tareas</span><span>4 · Entregar y defender</span>
+                    <button onClick={() => abrirGuia()} className="ml-auto bg-lime-400 text-slate-900 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"><Info className="w-3 h-3" /> Ver guía completa</button>
+                  </div>
+                </div>
                 <h2 className="text-2xl md:text-3xl font-bold text-slate-800 mb-2">Fase 1: Contexto Táctico</h2>
                 <p className="text-slate-500 mb-8 text-sm md:text-base">Seleccionad el momento del juego asignado a vuestro grupo.</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1014,7 +1303,7 @@
                     </button>
                   ))}
                 </div>
-                <button onClick={() => setStep(0)} className="mt-8 text-slate-500 underline">Volver</button>
+                {data.momentId && <button onClick={() => setStep(2)} className="mt-8 text-slate-500 underline">Volver al análisis</button>}
               </div>
             </div>
           );
@@ -1023,11 +1312,13 @@
           if (step === 2) return (
             <div className="min-h-screen bg-slate-50 p-4 md:p-6 print:hidden">
               <StatusBadge />
-              <div className="max-w-5xl mx-auto">
-                <div className="flex flex-col md:flex-row md:items-center gap-3 mb-6">
+              {guia}
+              <div className="max-w-5xl mx-auto pt-10 md:pt-0">
+                <div className="flex flex-col md:flex-row md:items-center gap-3 mb-2">
                     <span className={`px-3 py-1 rounded text-xs font-bold text-white w-fit ${selectedMoment.color}`}>{selectedMoment.id}</span>
                     <h2 className="text-xl md:text-2xl font-bold text-slate-800">Fase 2: Anatomía del Problema</h2>
                 </div>
+                <p className="text-slate-500 text-sm md:text-base mb-6">Mirad el vídeo y apuntad los problemas del momento: situación, causa, solución y comportamiento. Las 4 tareas de la fase siguiente tendrán que resolver estos problemas. <button onClick={() => abrirGuia('comportamientos')} className="text-blue-600 underline font-medium">Ver comportamientos de {selectedMoment.id}</button> · <button onClick={() => abrirGuia('ejemplo')} className="text-blue-600 underline font-medium">ejemplo resuelto</button></p>
 
                 {/* VÍDEO A ANALIZAR */}
                 <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border border-slate-200 mb-8">
@@ -1220,7 +1511,8 @@
             return (
               <div className="min-h-screen bg-slate-50 p-4 md:p-6 print:hidden">
                 <StatusBadge />
-                <div className="max-w-5xl mx-auto">
+                {guia}
+                <div className="max-w-5xl mx-auto pt-10 md:pt-0">
                   <div className="flex justify-between items-center mb-4">
                      {entregado
                        ? <span className="bg-green-100 text-green-700 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1"><CheckCircle className="w-4 h-4" /> ENTREGADO (solo lectura)</span>
@@ -1230,7 +1522,7 @@
                   <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
                      <div>
                        <h2 className="text-2xl md:text-3xl font-black text-slate-800">Planning de Sesión</h2>
-                       <p className="text-slate-500 text-sm md:text-base">Diseñad las 4 tareas basándoos en vuestro análisis previo.</p>
+                       <p className="text-slate-500 text-sm md:text-base">Diseñad una tarea de cada tipo para <b>el mismo problema</b> de vuestro análisis, de menos a más realista: dirigida → estructurada → especial → competitiva. <button onClick={() => abrirGuia('tipos')} className="text-blue-600 underline font-medium">¿Qué diferencia cada tipo?</button></p>
                      </div>
                      <div className="text-left md:text-right w-full md:w-auto bg-white p-3 rounded-lg md:bg-transparent md:p-0">
                         <span className="text-3xl md:text-4xl font-black text-blue-600">{completedCount}/4</span>
@@ -1322,6 +1614,8 @@
                 onSave={saveTask}
                 onCancel={() => { setEditingTaskType(null); setStep(3); }}
                 StatusBadge={StatusBadge}
+                guia={guia}
+                abrirGuia={abrirGuia}
               />
             );
           }
@@ -1331,6 +1625,7 @@
             return (
               <div className="min-h-screen bg-slate-100 p-4 md:p-8 print:p-0 print:bg-white">
                 <StatusBadge />
+                {guia}
                 <div className="max-w-6xl mx-auto">
                    <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 no-print">
                       <div className="flex items-center gap-3">

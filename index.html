@@ -4,11 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hockey Tactical Lab</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Versiones fijas: un CDN sin versión puede cambiar de mayor y romper la app en mitad de una clase -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script crossorigin="anonymous" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
+    <script crossorigin="anonymous" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
+    <script crossorigin="anonymous" src="https://unpkg.com/@babel/standalone@8.1.4/babel.min.js" integrity="sha384-q1EbcdHUZLJYob4KJ941nR9N96CxxuF+guOaAjzQH2JIzs0NITaYZhZr+3/bAKk7"></script>
+    <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5"></script>
     <style>
         @media print { 
             @page { size: landscape; margin: 0; } 
@@ -653,7 +654,14 @@
 
           // Refs para realtime (evitan closures obsoletos en los listeners del canal)
           const channelRef = useRef(null);
-          const applyingRemoteRef = useRef(false);   // true mientras aplicamos un cambio recibido (no re-guardar ni re-emitir)
+          // cleanRef: último objeto `data` que coincide con la nube (cargado, recibido sobre un estado limpio o ya guardado).
+          // Si `data` es otro objeto, hay cambios locales sin guardar. Sustituye al antiguo flag booleano, que se quedaba
+          // "pegado" y dejaba sin guardar cambios locales que coincidían en el tiempo con uno remoto.
+          const cleanRef = useRef(INITIAL_DATA);
+          const dataRef = useRef(data);
+          dataRef.current = data;
+          const codigoRef = useRef(codigo);
+          codigoRef.current = codigo;
           const saveTimerRef = useRef(null);
           const stepRef = useRef(step);
           const editingTypeRef = useRef(editingTaskType);
@@ -666,8 +674,21 @@
 
           // --- REALTIME: aplicar cambios remotos sin pisar lo que editas ---
           const applyRemote = (updater) => {
-            applyingRemoteRef.current = true;
-            setData(prev => updater(prev));
+            setData(prev => {
+              const next = updater(prev);
+              // Solo es "limpio" si no había cambios locales pendientes; si los había, hay que guardar la mezcla
+              if (next !== prev && prev === cleanRef.current) cleanRef.current = next;
+              return next;
+            });
+          };
+          // Carga desde la nube; no pisa cambios locales aún sin guardar salvo que se fuerce (abrir grupo)
+          const loadFromCloud = (row, force) => {
+            const d = row.data && Object.keys(row.data).length ? row.data : INITIAL_DATA;
+            if (!force && dataRef.current !== cleanRef.current) return d;
+            clearTimeout(saveTimerRef.current);
+            cleanRef.current = d;
+            setData(d);
+            return d;
           };
           const onScalar = ({ payload }) => {
             if (!payload || payload.sender === SENDER_ID) return;
@@ -715,8 +736,7 @@
                   // Re-sincronizar al conectar: recoge cambios ocurridos entre la carga y la suscripción
                   sb.rpc('cargar_grupo', { p_codigo: cod }).then(({ data: rows }) => {
                     if (rows && rows[0]) {
-                      applyingRemoteRef.current = true;
-                      setData(rows[0].data && Object.keys(rows[0].data).length ? rows[0].data : INITIAL_DATA);
+                      loadFromCloud(rows[0], false);
                       setEntregado(!!rows[0].entregado);
                     }
                   }).catch(() => {});
@@ -734,13 +754,11 @@
               if (error) { alert('Error de conexión. Revisa tu internet.'); return false; }
               if (!rows || rows.length === 0) return false; // código inexistente
               const row = rows[0];
-              applyingRemoteRef.current = true; // no re-guardar lo recién cargado
-              setData(row.data && Object.keys(row.data).length ? row.data : INITIAL_DATA);
+              const d = loadFromCloud(row, true);
               setEntregado(!!row.entregado);
               setCodigo(c);
               try { localStorage.setItem('hockey_lab_codigo_v4', c); } catch (e) {}
               conectarCanal(c);
-              const d = row.data && Object.keys(row.data).length ? row.data : INITIAL_DATA;
               setStep(row.entregado ? 5 : (d.momentId ? 2 : 1));
               return true;
             } catch (e) { alert('Error de conexión.'); return false; }
@@ -762,6 +780,8 @@
 
           const salirGrupo = () => {
             if (channelRef.current) { sb.removeChannel(channelRef.current); channelRef.current = null; }
+            clearTimeout(saveTimerRef.current);
+            cleanRef.current = INITIAL_DATA;
             try { localStorage.removeItem('hockey_lab_codigo_v4'); localStorage.removeItem('hockey_lab_cache_v4'); } catch (e) {}
             setCodigo(null); setData(INITIAL_DATA); setEntregado(false); setStep(0); setEditingTaskType(null);
           };
@@ -769,6 +789,8 @@
           const entregar = async () => {
             if (!window.confirm('¿Entregar el trabajo final? El profesor lo recibirá y ya NO podréis seguir editando.')) return;
             try {
+              // Guardar antes lo pendiente: si no, el guardado diferido llega tarde y la nube lo rechaza (YA_ENTREGADO)
+              if (!(await guardarAhora())) { alert('No se pudo guardar el último cambio. Revisa la conexión e inténtalo de nuevo.'); return; }
               const { error } = await sb.rpc('entregar_grupo', { p_codigo: codigo });
               if (error) { alert('No se pudo entregar. Inténtalo de nuevo.'); return; }
               setEntregado(true);
@@ -780,23 +802,33 @@
           // --- EFECTOS ---
 
           // Guardado en la nube (debounce) al cambiar `data`
+          // Guarda YA el estado más reciente (no el de cuando se programó el temporizador). true = nube al día.
+          const guardarAhora = async () => {
+            clearTimeout(saveTimerRef.current);
+            const cod = codigoRef.current;
+            const snap = dataRef.current;
+            if (!cod || snap === cleanRef.current) { setSaveStatus('saved'); return true; }
+            setSaveStatus('saving');
+            try {
+              const { error } = await sb.rpc('guardar_grupo', { p_codigo: cod, p_data: snap });
+              if (error) {
+                if ((error.message || '').includes('YA_ENTREGADO')) { setEntregado(true); setSaveStatus('saved'); }
+                else setSaveStatus('error');
+                return false;
+              }
+              if (dataRef.current === snap) { cleanRef.current = snap; setSaveStatus('saved'); }
+              try { localStorage.setItem('hockey_lab_cache_v4', JSON.stringify(snap)); } catch (e) {}
+              return true;
+            } catch (e) { setSaveStatus('error'); return false; }
+          };
+
+          // Guardado en la nube (debounce) al cambiar `data`
           useEffect(() => {
             if (!codigo) return;
-            if (applyingRemoteRef.current) { applyingRemoteRef.current = false; return; } // venía de remoto: no re-guardar
+            if (data === cleanRef.current) return; // recién cargado o recibido sin cambios locales: no re-guardar
             setSaveStatus('saving');
             clearTimeout(saveTimerRef.current);
-            saveTimerRef.current = setTimeout(async () => {
-              try {
-                const { error } = await sb.rpc('guardar_grupo', { p_codigo: codigo, p_data: data });
-                if (error) {
-                  if ((error.message || '').includes('YA_ENTREGADO')) { setEntregado(true); setSaveStatus('saved'); }
-                  else setSaveStatus('error');
-                } else {
-                  setSaveStatus('saved');
-                  try { localStorage.setItem('hockey_lab_cache_v4', JSON.stringify(data)); } catch (e) {}
-                }
-              } catch (e) { setSaveStatus('error'); }
-            }, 600);
+            saveTimerRef.current = setTimeout(guardarAhora, 600);
           }, [data, codigo]);
 
           // Arranque: reabrir sesión guardada + listeners de conexión

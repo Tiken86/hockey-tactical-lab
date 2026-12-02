@@ -644,10 +644,345 @@
             );
         }
 
+        // --- PIZARRA (dibujo de la tarea) ---
+        // Versión mínima del playbook designer de Membresia_HE: fichas numeradas y flechas continua / discontinua / zigzag.
+        // Coordenadas en decímetros de un campo de hierba (91,4 × 55 m → 914 × 550); cada vista es solo un viewBox.
+        // Se guarda el dibujo (para volver a editarlo) y una imagen JPEG en task.image, que es lo que ven el informe y el profesor.
+        const PZ_VISTAS = {
+          medio: { nombre: 'Medio campo', vb: [427, -30, 517, 610], lineas: true },
+          campo: { nombre: 'Campo entero', vb: [-30, -30, 974, 610], lineas: true },
+          libre: { nombre: 'Espacio libre', vb: [0, 0, 600, 400], lineas: false }
+        };
+        const PZ_COLOR = { atk: '#D94650', def: '#2563EB', gk: '#F59E0B', cono: '#F97316', conduccion: '#fcff2e', cesped: '#2f7d3b' };
+        const PZ_HERRAMIENTAS = [
+          ['mover', 'Mover'], ['atk', 'Atacante'], ['def', 'Defensor'], ['gk', 'Portero'], ['bola', 'Bola'], ['cono', 'Cono'], ['porteria', 'Portería'],
+          ['pase', 'Pase'], ['conduccion', 'Conducción'], ['mov', 'Desplazamiento'], ['zona', 'Zona'], ['texto', 'Texto']
+        ];
+        const PZ_TRAZOS = ['pase', 'conduccion', 'mov', 'zona'];
+        const PZ_FUENTE = 'Arial, Helvetica, sans-serif';
+        const pzId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const pzR = (v) => Math.round(v * 10) / 10;
+
+        function pzFlecha(x1, y1, x2, y2, head) {
+          const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+          const ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+          const bx = x2 - ux * head, by = y2 - uy * head;
+          const px = -uy * head * 0.55, py = ux * head * 0.55;
+          return { L, ux, uy, bx, by, punta: `${x2},${y2} ${bx + px},${by + py} ${bx - px},${by - py}` };
+        }
+
+        function PzCampo({ vista }) {
+          const V = PZ_VISTAS[vista];
+          const [vx, vy, vw, vh] = V.vb;
+          if (!V.lineas) return <rect x={vx} y={vy} width={vw} height={vh} fill={PZ_COLOR.cesped} />;
+          const L = { fill: 'none', stroke: '#ffffff', strokeWidth: 3, strokeOpacity: 0.9 };
+          const lado = (
+            <g>
+              <path d="M0,110.4 A146.3,146.3 0 0 1 146.3,256.7 L146.3,293.3 A146.3,146.3 0 0 1 0,439.6" {...L} />
+              <path d="M0,60.4 A196.3,196.3 0 0 1 196.3,256.7 L196.3,293.3 A196.3,196.3 0 0 1 0,489.6" {...L} strokeDasharray="10 12" strokeOpacity={0.6} />
+              <circle cx={64.75} cy={275} r={3.5} fill="#ffffff" />
+              <rect x={-12} y={256.7} width={12} height={36.6} {...L} />
+            </g>
+          );
+          return (
+            <g>
+              <rect x={-30} y={-30} width={974} height={610} fill={PZ_COLOR.cesped} />
+              <rect x={0} y={0} width={914} height={550} {...L} />
+              <line x1={457} y1={0} x2={457} y2={550} {...L} />
+              <line x1={229} y1={0} x2={229} y2={550} {...L} />
+              <line x1={685} y1={0} x2={685} y2={550} {...L} />
+              {lado}
+              <g transform="translate(914,0) scale(-1,1)">{lado}</g>
+            </g>
+          );
+        }
+
+        function PzElemento({ el, u }) {
+          const sw = u * 0.2;
+          const hit = <circle cx={el.x} cy={el.y} r={u * 1.1} fill="transparent" />;
+          switch (el.tipo) {
+            case 'atk': case 'def': case 'gk':
+              return (
+                <g data-id={el.id}>
+                  <circle cx={el.x} cy={el.y} r={u * 1.5} fill="transparent" />
+                  <circle cx={el.x} cy={el.y} r={u} fill={PZ_COLOR[el.tipo]} stroke="#ffffff" strokeWidth={u * 0.15} />
+                  <text x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.05} fontWeight="700" fontFamily={PZ_FUENTE} fill={el.tipo === 'gk' ? '#111827' : '#ffffff'}>{el.label}</text>
+                </g>
+              );
+            case 'bola':
+              return <g data-id={el.id}>{hit}<circle cx={el.x} cy={el.y} r={u * 0.42} fill="#ffffff" stroke="#111827" strokeWidth={u * 0.1} /></g>;
+            case 'cono':
+              return <g data-id={el.id}>{hit}<polygon points={`${el.x},${el.y - u * 0.7} ${el.x + u * 0.6},${el.y + u * 0.45} ${el.x - u * 0.6},${el.y + u * 0.45}`} fill={PZ_COLOR.cono} stroke="#ffffff" strokeWidth={u * 0.1} /></g>;
+            case 'porteria': {
+              const a = u * 1.4, b = u * 0.6;
+              return (
+                <g data-id={el.id} transform={`rotate(${el.rot || 0} ${el.x} ${el.y})`}>
+                  <rect x={el.x - a} y={el.y - b} width={a * 2} height={b * 2} fill="rgba(255,255,255,0.25)" />
+                  <path d={`M${el.x - a},${el.y + b} L${el.x - a},${el.y - b} L${el.x + a},${el.y - b} L${el.x + a},${el.y + b}`} fill="none" stroke="#ffffff" strokeWidth={u * 0.25} />
+                </g>
+              );
+            }
+            case 'texto':
+              return <text data-id={el.id} x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.1} fontWeight="700" fontFamily={PZ_FUENTE} fill="#ffffff" stroke="#111827" strokeWidth={u * 0.22} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>{el.texto}</text>;
+            case 'pase': case 'mov': case 'conduccion': {
+              const head = u * 0.9;
+              const f = pzFlecha(el.x1, el.y1, el.x2, el.y2, head);
+              const color = el.tipo === 'conduccion' ? PZ_COLOR.conduccion : '#ffffff';
+              let cuerpo;
+              if (el.tipo === 'conduccion') {
+                const paso = u * 0.55, amp = u * 0.4;
+                const n = Math.max(2, Math.floor((f.L - head) / paso));
+                const pts = [`${el.x1},${el.y1}`];
+                for (let i = 1; i < n; i++) {
+                  const t = i * paso, s = (i % 2 ? 1 : -1) * amp;
+                  pts.push(`${el.x1 + f.ux * t - f.uy * s},${el.y1 + f.uy * t + f.ux * s}`);
+                }
+                pts.push(`${f.bx},${f.by}`);
+                cuerpo = <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth={sw} strokeLinejoin="round" />;
+              } else {
+                cuerpo = <line x1={el.x1} y1={el.y1} x2={f.bx} y2={f.by} stroke={color} strokeWidth={sw} strokeDasharray={el.tipo === 'mov' ? `${u * 0.6} ${u * 0.4}` : undefined} />;
+              }
+              return (
+                <g data-id={el.id}>
+                  <line x1={el.x1} y1={el.y1} x2={el.x2} y2={el.y2} stroke="transparent" strokeWidth={u * 1.2} />
+                  {cuerpo}
+                  <polygon points={f.punta} fill={color} />
+                </g>
+              );
+            }
+            case 'zona':
+              return <rect data-id={el.id} x={Math.min(el.x1, el.x2)} y={Math.min(el.y1, el.y2)} width={Math.abs(el.x2 - el.x1)} height={Math.abs(el.y2 - el.y1)} fill="rgba(255,255,255,0.15)" stroke="#ffffff" strokeWidth={sw * 0.8} strokeDasharray={`${u * 0.5} ${u * 0.35}`} />;
+            default: return null;
+          }
+        }
+
+        function PzSeleccion({ el, u }) {
+          const s = { fill: 'none', stroke: '#22d3ee', strokeWidth: u * 0.18, strokeDasharray: `${u * 0.4} ${u * 0.3}`, pointerEvents: 'none' };
+          if (PZ_TRAZOS.includes(el.tipo)) {
+            if (el.tipo === 'zona') return <rect data-sel="1" x={Math.min(el.x1, el.x2) - u * 0.3} y={Math.min(el.y1, el.y2) - u * 0.3} width={Math.abs(el.x2 - el.x1) + u * 0.6} height={Math.abs(el.y2 - el.y1) + u * 0.6} {...s} />;
+            return <line data-sel="1" x1={el.x1} y1={el.y1} x2={el.x2} y2={el.y2} stroke="#22d3ee" strokeOpacity={0.5} strokeWidth={u * 0.9} strokeLinecap="round" pointerEvents="none" />;
+          }
+          return <circle data-sel="1" cx={el.x} cy={el.y} r={u * 1.6} {...s} />;
+        }
+
+        function PzIcono({ id }) {
+          const c = { atk: PZ_COLOR.atk, def: PZ_COLOR.def, gk: PZ_COLOR.gk };
+          return (
+            <svg viewBox="0 0 28 28" className="w-6 h-6">
+              {id === 'mover' && <path d="M8 4 L8 22 L13 17 L16.5 24 L19.5 22.5 L16 16 L22 16 Z" fill="#fff" stroke="#0f172a" strokeWidth="1.2" strokeLinejoin="round" />}
+              {(id === 'atk' || id === 'def' || id === 'gk') && <><circle cx="14" cy="14" r="10" fill={c[id]} stroke="#fff" strokeWidth="1.5" /><text x="14" y="14" dy="0.35em" textAnchor="middle" fontSize="11" fontWeight="700" fill={id === 'gk' ? '#111827' : '#fff'}>{id === 'gk' ? 'P' : '1'}</text></>}
+              {id === 'bola' && <circle cx="14" cy="14" r="5" fill="#fff" stroke="#111827" strokeWidth="1.2" />}
+              {id === 'cono' && <polygon points="14,5 22,21 6,21" fill={PZ_COLOR.cono} stroke="#fff" strokeWidth="1.2" />}
+              {id === 'porteria' && <path d="M4 20 L4 9 L24 9 L24 20" fill="rgba(255,255,255,0.25)" stroke="#fff" strokeWidth="2.5" />}
+              {id === 'pase' && <><line x1="4" y1="22" x2="19" y2="9" stroke="#fff" strokeWidth="2.2" /><polygon points="24,5 16,8 21,13" fill="#fff" /></>}
+              {id === 'mov' && <><line x1="4" y1="22" x2="19" y2="9" stroke="#fff" strokeWidth="2.2" strokeDasharray="3.5 2.5" /><polygon points="24,5 16,8 21,13" fill="#fff" /></>}
+              {id === 'conduccion' && <><polyline points="4,22 8,15 11,20 14,13 17,17 19,10" fill="none" stroke={PZ_COLOR.conduccion} strokeWidth="2" strokeLinejoin="round" /><polygon points="24,5 16,8 21,13" fill={PZ_COLOR.conduccion} /></>}
+              {id === 'zona' && <rect x="4" y="7" width="20" height="14" fill="rgba(255,255,255,0.2)" stroke="#fff" strokeWidth="1.8" strokeDasharray="3 2" />}
+              {id === 'texto' && <text x="14" y="14" dy="0.35em" textAnchor="middle" fontSize="16" fontWeight="800" fill="#fff">T</text>}
+            </svg>
+          );
+        }
+
+        const PZ_AYUDA = {
+          mover: 'Arrastra para mover. Toca para seleccionar y borrar.',
+          texto: 'Toca el campo donde quieras el texto.',
+          zona: 'Arrastra para marcar el espacio de juego.',
+          trazo: 'Arrastra desde el inicio hasta el final de la flecha.',
+          ficha: 'Toca el campo para colocar. Puedes poner varias seguidas.'
+        };
+
+        function Pizarra({ inicial, onGuardar, onCerrar }) {
+          const [vista, setVista] = useState((inicial && PZ_VISTAS[inicial.vista]) ? inicial.vista : 'medio');
+          const [els, setEls] = useState((inicial && inicial.elementos) || []);
+          const [hist, setHist] = useState([]);
+          const [herr, setHerr] = useState('atk');
+          const [sel, setSel] = useState(null);
+          const [borrador, setBorrador] = useState(null);
+          const [guardando, setGuardando] = useState(false);
+          const svgRef = useRef(null);
+          const arrastre = useRef(null);
+          const elsRef = useRef(els); elsRef.current = els;
+          const [vx, vy, vw, vh] = PZ_VISTAS[vista].vb;
+          const u = vw / 42;
+          // El svg mide exactamente lo que el viewBox: con "meet" se vería campo fuera del encuadre que luego no sale en la imagen.
+          const cajaRef = useRef(null);
+          const [caja, setCaja] = useState({ w: 0, h: 0 });
+          useEffect(() => {
+            const el = cajaRef.current;
+            const medir = () => setCaja({ w: el.clientWidth, h: el.clientHeight });
+            medir();
+            const ro = new ResizeObserver(medir);
+            ro.observe(el);
+            return () => ro.disconnect();
+          }, []);
+          const escala = caja.w && caja.h ? Math.min(caja.w / vw, caja.h / vh) : 0;
+
+          const commit = (next) => { setHist(h => [...h.slice(-49), elsRef.current]); setEls(next); };
+          const deshacer = () => { if (!hist.length) return; setEls(hist[hist.length - 1]); setHist(h => h.slice(0, -1)); setSel(null); };
+          const eliminar = () => { if (!sel) return; commit(elsRef.current.filter(e => e.id !== sel)); setSel(null); };
+          const girar = () => commit(elsRef.current.map(e => e.id === sel ? { ...e, rot: ((e.rot || 0) + 90) % 360 } : e));
+          const selEl = els.find(e => e.id === sel);
+
+          useEffect(() => {
+            const onKey = (e) => {
+              if (/INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
+              if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); eliminar(); }
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); deshacer(); }
+            };
+            window.addEventListener('keydown', onKey);
+            return () => window.removeEventListener('keydown', onKey);
+          });
+
+          const punto = (e) => {
+            const svg = svgRef.current;
+            const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+            const r = p.matrixTransform(svg.getScreenCTM().inverse());
+            return { x: pzR(r.x), y: pzR(r.y) };
+          };
+
+          const siguiente = (tipo) => {
+            if (tipo === 'gk') return 'P';
+            const nums = elsRef.current.filter(e => e.tipo === tipo).map(e => parseInt(e.label, 10) || 0);
+            return String((nums.length ? Math.max(...nums) : 0) + 1);
+          };
+
+          const onDown = (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const p = punto(e);
+            const objetivo = e.target.closest && e.target.closest('[data-id]');
+            const id = objetivo && objetivo.getAttribute('data-id');
+            if (herr === 'mover') {
+              setSel(id || null);
+              if (id) {
+                arrastre.current = { id, x: p.x, y: p.y, orig: elsRef.current.find(x => x.id === id), antes: elsRef.current, movido: false };
+                svgRef.current.setPointerCapture(e.pointerId);
+              }
+              return;
+            }
+            if (PZ_TRAZOS.includes(herr)) {
+              setBorrador({ id: pzId(), tipo: herr, x1: p.x, y1: p.y, x2: p.x, y2: p.y });
+              svgRef.current.setPointerCapture(e.pointerId);
+              return;
+            }
+            if (herr === 'texto') {
+              const t = window.prompt('Texto:');
+              if (t && t.trim()) commit([...elsRef.current, { id: pzId(), tipo: 'texto', x: p.x, y: p.y, texto: t.trim().slice(0, 40) }]);
+              return;
+            }
+            const nuevo = { id: pzId(), tipo: herr, x: p.x, y: p.y };
+            if (['atk', 'def', 'gk'].includes(herr)) nuevo.label = siguiente(herr);
+            commit([...elsRef.current, nuevo]);
+          };
+
+          const onMove = (e) => {
+            const a = arrastre.current;
+            if (!a && !borrador) return;
+            const p = punto(e);
+            if (a) {
+              const dx = p.x - a.x, dy = p.y - a.y;
+              if (!a.movido && Math.hypot(dx, dy) < u * 0.2) return;
+              a.movido = true;
+              const o = a.orig;
+              const movido = PZ_TRAZOS.includes(o.tipo)
+                ? { ...o, x1: pzR(o.x1 + dx), y1: pzR(o.y1 + dy), x2: pzR(o.x2 + dx), y2: pzR(o.y2 + dy) }
+                : { ...o, x: pzR(o.x + dx), y: pzR(o.y + dy) };
+              setEls(prev => prev.map(x => x.id === a.id ? movido : x));
+            } else {
+              setBorrador(b => b && ({ ...b, x2: p.x, y2: p.y }));
+            }
+          };
+
+          const onUp = () => {
+            const a = arrastre.current;
+            if (a) { if (a.movido) setHist(h => [...h.slice(-49), a.antes]); arrastre.current = null; }
+            if (borrador) {
+              if (Math.hypot(borrador.x2 - borrador.x1, borrador.y2 - borrador.y1) > u * 1.2) commit([...elsRef.current, borrador]);
+              setBorrador(null);
+            }
+          };
+
+          const cerrar = () => { if (hist.length && !window.confirm('¿Salir sin guardar el dibujo?')) return; onCerrar(); };
+
+          const guardar = async () => {
+            setGuardando(true); setSel(null);
+            try {
+              const svg = svgRef.current.cloneNode(true);
+              svg.querySelectorAll('[data-sel]').forEach(n => n.remove());
+              const W = 1000, H = Math.round(W * vh / vw);
+              svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+              svg.setAttribute('width', W); svg.setAttribute('height', H);
+              svg.removeAttribute('style'); svg.removeAttribute('class');
+              const xml = new XMLSerializer().serializeToString(svg);
+              const img = new Image();
+              await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); });
+              const c = document.createElement('canvas'); c.width = W; c.height = H;
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = PZ_COLOR.cesped; ctx.fillRect(0, 0, W, H);
+              ctx.drawImage(img, 0, 0, W, H);
+              onGuardar({ image: c.toDataURL('image/jpeg', 0.85), diagram: { vista, elementos: elsRef.current } });
+            } catch (err) {
+              console.warn('Pizarra: no se pudo crear la imagen', err);
+              alert('No se ha podido guardar el dibujo. Probad otra vez o subid una foto.');
+              setGuardando(false);
+            }
+          };
+
+          const ayuda = herr === 'mover' || herr === 'texto' || herr === 'zona' ? PZ_AYUDA[herr] : PZ_TRAZOS.includes(herr) ? PZ_AYUDA.trazo : PZ_AYUDA.ficha;
+          const btn = 'px-2.5 md:px-3 py-2 rounded-lg text-xs md:text-sm font-bold whitespace-nowrap disabled:opacity-40';
+
+          return (
+            <div className="fixed inset-0 z-[80] bg-slate-900 flex flex-col select-none print:hidden" role="dialog" aria-label="Pizarra">
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-700">
+                <span className="text-white font-black mr-1">Pizarra</span>
+                <div className="flex bg-slate-800 rounded-lg p-0.5">
+                  {Object.entries(PZ_VISTAS).map(([id, v]) => (
+                    <button key={id} onClick={() => setVista(id)} className={`px-2.5 py-1.5 rounded-md text-xs font-bold ${vista === id ? 'bg-white text-slate-900' : 'text-slate-300'}`}>{v.nombre}</button>
+                  ))}
+                </div>
+                <div className="flex gap-2 ml-auto">
+                  <button onClick={deshacer} disabled={!hist.length} className={`${btn} bg-slate-700 text-white`}>Deshacer</button>
+                  <button onClick={() => { if (els.length && window.confirm('¿Borrar todo el dibujo?')) { commit([]); setSel(null); } }} disabled={!els.length} className={`${btn} bg-slate-700 text-white`}>Borrar todo</button>
+                  <button onClick={cerrar} className={`${btn} text-slate-300`}>Cancelar</button>
+                  <button onClick={guardar} disabled={guardando} className={`${btn} bg-lime-400 text-slate-900`}>{guardando ? 'Guardando…' : 'Guardar dibujo'}</button>
+                </div>
+              </div>
+              <div className="flex gap-1 px-2 py-2 overflow-x-auto border-b border-slate-700">
+                {PZ_HERRAMIENTAS.map(([id, nombre]) => (
+                  <button key={id} onClick={() => { setHerr(id); if (id !== 'mover') setSel(null); }} title={nombre} aria-label={nombre} aria-pressed={herr === id}
+                    className={`shrink-0 flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg ${herr === id ? 'bg-slate-600 ring-2 ring-lime-400' : 'hover:bg-slate-800'}`}>
+                    <PzIcono id={id} />
+                    <span className="text-[10px] text-slate-300 font-medium">{nombre}</span>
+                  </button>
+                ))}
+              </div>
+              <div ref={cajaRef} className="flex-1 min-h-0 m-2 flex items-center justify-center overflow-hidden">
+                <svg ref={svgRef} viewBox={`${vx} ${vy} ${vw} ${vh}`} width={Math.floor(vw * escala)} height={Math.floor(vh * escala)}
+                  style={{ touchAction: 'none', cursor: herr === 'mover' ? 'default' : 'crosshair', display: 'block' }}
+                  onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+                  <PzCampo vista={vista} />
+                  {els.map(el => <PzElemento key={el.id} el={el} u={u} />)}
+                  {borrador && <PzElemento el={borrador} u={u} />}
+                  {selEl && <PzSeleccion el={selEl} u={u} />}
+                </svg>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-t border-slate-700 text-xs text-slate-300">
+                <span>{ayuda}</span>
+                {selEl && (
+                  <div className="ml-auto flex gap-2">
+                    {selEl.tipo === 'porteria' && <button onClick={girar} className={`${btn} bg-slate-700 text-white`}>Girar</button>}
+                    <button onClick={eliminar} className={`${btn} bg-red-600 text-white`}>Eliminar</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+
         function TaskEditor({ editingTaskType, existingTaskData, analysis, onSave, onCancel, StatusBadge, guia, abrirGuia }) {
             const taskDef = TASK_DEFINITIONS[editingTaskType];
             const tipoDef = TIPOS_TAREA.find(t => t.id === editingTaskType);
             const imageInputRef = useRef(null);
+            const [pizarra, setPizarra] = useState(false);
 
             // INICIALIZAR CON DATOS O BORRADOR PERSISTENTE
               // La fuente de verdad es la tarea guardada en el grupo (nube). Sin borrador local.
@@ -693,7 +1028,7 @@
                   // Comprimir imagen antes de guardarla
                   try {
                     const compressedImage = await compressImage(file);
-                    setLocalData({...localData, image: compressedImage});
+                    setLocalData({...localData, image: compressedImage, diagram: null});
                   } catch (error) {
                     console.warn('Error comprimiendo imagen, usando original:', error);
                     // Si falla la compresión, intentar con imagen original
@@ -705,7 +1040,7 @@
                         if (base64.length > 1000000) { // ~1MB
                           alert('⚠️ La imagen es muy grande. Se recomienda usar una imagen más pequeña para evitar problemas de almacenamiento.');
                         }
-                        setLocalData({...localData, image: base64});
+                        setLocalData({...localData, image: base64, diagram: null});
                       };
                       reader.readAsDataURL(file);
                     } catch (err) {
@@ -729,6 +1064,10 @@
                 <div className="max-w-6xl mx-auto pb-20">
                   <StatusBadge />
                   {guia}
+                  {pizarra && (
+                    <Pizarra inicial={localData.diagram} onCerrar={() => setPizarra(false)}
+                      onGuardar={({ image, diagram }) => { setLocalData(d => ({ ...d, image, diagram })); setPizarra(false); }} />
+                  )}
                   <div className="flex items-center gap-4 mb-6 pt-10 md:pt-0">
                     <button onClick={onCancel} className="p-2 hover:bg-slate-200 rounded-full"><ChevronRight className="w-6 h-6 rotate-180" /></button>
                     <div>
@@ -803,6 +1142,32 @@
                          <textarea className="w-full h-32 p-3 bg-slate-50 border rounded-lg outline-none resize-none focus:border-blue-500" placeholder="Desarrollo de la tarea y reglas..." value={localData.rules} onChange={e => setLocalData({...localData, rules: e.target.value})} />
                        </div>
 
+                       <div>
+                         <label className="font-bold text-sm text-slate-700 block mb-1">Diagrama de la tarea</label>
+                         {localData.image ? (
+                           <div className="bg-slate-50 border rounded-lg p-2">
+                             <img src={localData.image} className="max-h-64 mx-auto object-contain rounded" alt="Diagrama" />
+                           </div>
+                         ) : (
+                           <p className="text-xs text-slate-400">Sin diagrama todavía. Dibujadlo en la pizarra o subid una foto de papel.</p>
+                         )}
+                         <div className="flex flex-wrap gap-2 mt-2">
+                           <button onClick={() => setPizarra(true)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2">
+                             <Edit2 className="w-4 h-4" /> {localData.diagram ? 'Editar dibujo' : 'Dibujar en la pizarra'}
+                           </button>
+                           <button onClick={() => imageInputRef.current.click()} className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2">
+                             <ImageIcon className="w-4 h-4" /> Subir foto
+                           </button>
+                           {localData.image && (
+                             <button onClick={() => { if (window.confirm('¿Quitar el diagrama?')) setLocalData({...localData, image: null, diagram: null}); }} className="text-red-500 hover:text-red-700 px-3 py-2.5 text-sm flex items-center gap-1">
+                               <Trash2 className="w-4 h-4" /> Quitar
+                             </button>
+                           )}
+                           <input type="file" ref={imageInputRef} className="hidden" accept="image/*" onChange={handleImg} />
+                         </div>
+                         {localData.image && !localData.diagram && <p className="text-[11px] text-slate-400 mt-1">Es una foto: si dibujáis en la pizarra, la sustituye.</p>}
+                       </div>
+
                        {/* NUEVAS SECCIONES: VARIABILIDAD Y ADAPTABILIDAD */}
                        <div className="border-t border-slate-100 pt-4">
                            <h4 className="text-sm font-black text-slate-800 flex items-center gap-2 mb-4"><Sliders className="w-4 h-4"/> Variabilidad y Adaptabilidad</h4>
@@ -833,19 +1198,7 @@
                            </div>
                        </div>
 
-                       <div className="border-2 border-dashed border-slate-200 rounded-lg p-4 text-center hover:bg-slate-50 cursor-pointer" onClick={() => imageInputRef.current.click()}>
-                          <input type="file" ref={imageInputRef} className="hidden" accept="image/*" onChange={handleImg} />
-                          {localData.image ? (
-                            <div className="relative h-32">
-                               <img src={localData.image} className="h-full mx-auto object-contain" alt="Diagrama" />
-                               <button onClick={(e) => { e.stopPropagation(); setLocalData({...localData, image: null}); }} className="absolute top-0 right-0 bg-red-500 text-white p-1 rounded-full"><Trash2 className="w-3 h-3"/></button>
-                            </div>
-                          ) : (
-                            <div className="text-slate-400 text-sm flex flex-col items-center gap-1"><ImageIcon className="w-6 h-6" /><span>Click para subir gráfico/foto pizarra</span></div>
-                          )}
-                       </div>
-                       
-                       <button 
+                       <button
                          onClick={() => onSave(localData)} 
                          disabled={!localData.objective || !localData.rules || !localData.linkedAnalysisIds || localData.linkedAnalysisIds.length === 0} 
                          className="w-full bg-slate-900 text-white py-4 rounded-lg font-bold hover:bg-slate-800 disabled:opacity-50 flex items-center justify-center gap-2 text-sm md:text-base sticky bottom-4 shadow-xl"

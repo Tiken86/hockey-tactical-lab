@@ -26,6 +26,7 @@ Requiere conexión a internet (si se cae, la app se bloquea y reconecta sola).
 - ✅ Acceso por código de grupo, sin registro
 - ✅ Guardado automático en la nube
 - ✅ Diseño de 3 tipos de tarea (Dirigida, Estructurada, Especial). La competitiva se quitó en 2026-27: al final los grupos exponen. `crear_grupo` en la BD aún crea `COMPETITIVA: null`; la app lo ignora.
+- ✅ Pizarra para dibujar cada tarea (campo de hierba entero, medio campo o espacio libre; fichas, pases, conducciones, desplazamientos, zonas y texto). Se guarda el dibujo editable (`task.diagram`) y una imagen JPEG (`task.image`); también se puede subir una foto
 - ✅ Informe técnico imprimible (PDF) y exportación JSON
 - ✅ Panel del profesor con todas las entregas
 - ✅ Responsive (móvil, tablet, ordenador)

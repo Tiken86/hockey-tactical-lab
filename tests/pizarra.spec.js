@@ -112,6 +112,40 @@ test('editar: el dibujo vuelve, se mueve, se deshace y se borra', async ({ brows
   await expect(pizarra(p)).toHaveCount(0);
 });
 
+test('color de lo nuevo y de lo seleccionado, y tamaño de todo el dibujo', async ({ browser }) => {
+  const p = await editorDirigida(browser);
+  await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();
+  const color = (n) => pizarra(p).getByRole('group', { name: 'Color' }).getByRole('button', { name: n, exact: true });
+
+  await herramienta(p, 'Cono').click();
+  await color('Azul').click();
+  await tocar(p, 0.3, 0.3);
+  const cono = pizarra(p).locator('svg [data-id] polygon').first();
+  await expect(cono).toHaveAttribute('fill', '#2563EB');
+
+  await herramienta(p, 'Atacante').click(); // al cambiar de herramienta vuelve el color de cada tipo
+  await tocar(p, 0.6, 0.6);
+  const ficha = pizarra(p).locator('svg [data-id]').nth(1).locator('circle').nth(1);
+  await expect(ficha).toHaveAttribute('fill', '#D94650');
+
+  await herramienta(p, 'Mover').click();
+  await tocar(p, 0.3, 0.3);
+  await color('Amarillo neón').click();
+  await expect(cono).toHaveAttribute('fill', '#fcff2e');
+
+  const r0 = Number(await ficha.getAttribute('r'));
+  await pizarra(p).getByRole('button', { name: 'Más grande' }).click();
+  expect(Number(await ficha.getAttribute('r'))).toBeGreaterThan(r0);
+  await pizarra(p).getByRole('button', { name: 'Más pequeño' }).click();
+  await pizarra(p).getByRole('button', { name: 'Más pequeño' }).click();
+  expect(Number(await ficha.getAttribute('r'))).toBeLessThan(r0);
+
+  await pizarra(p).getByRole('button', { name: 'Guardar dibujo' }).click();
+  await p.getByRole('button', { name: 'Editar dibujo' }).click();
+  await expect(cono).toHaveAttribute('fill', '#fcff2e');
+  expect(Number(await ficha.getAttribute('r'))).toBeLessThan(r0); // el tamaño se guarda con el dibujo
+});
+
 test('subir foto después de dibujar sustituye el dibujo', async ({ browser }) => {
   const p = await editorDirigida(browser);
   await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();

@@ -659,6 +659,14 @@
           ['pase', 'Pase'], ['conduccion', 'Conducción'], ['mov', 'Desplazamiento'], ['zona', 'Zona'], ['texto', 'Texto']
         ];
         const PZ_TRAZOS = ['pase', 'conduccion', 'mov', 'zona'];
+        const PZ_DEF = { atk: PZ_COLOR.atk, def: PZ_COLOR.def, gk: PZ_COLOR.gk, bola: '#ffffff', cono: PZ_COLOR.cono, porteria: '#ffffff', texto: '#ffffff', pase: '#ffffff', mov: '#ffffff', conduccion: PZ_COLOR.conduccion, zona: '#ffffff' };
+        const PZ_PALETA = [
+          ['Rojo', '#D94650'], ['Azul', '#2563EB'], ['Amarillo', '#F59E0B'], ['Naranja', '#F97316'], ['Verde', '#10B981'],
+          ['Morado', '#8B5CF6'], ['Rosa', '#EC4899'], ['Amarillo neón', '#fcff2e'], ['Blanco', '#ffffff'], ['Negro', '#1F2937']
+        ];
+        const PZ_TAMANOS = [0.6, 0.8, 1, 1.25, 1.5, 1.8];
+        const pzColor = (el) => el.color || PZ_DEF[el.tipo] || '#ffffff';
+        const pzClaro = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 170; };
         const PZ_FUENTE = 'Arial, Helvetica, sans-serif';
         const pzId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         const pzR = (v) => Math.round(v * 10) / 10;
@@ -699,35 +707,37 @@
 
         function PzElemento({ el, u }) {
           const sw = u * 0.2;
+          const col = pzColor(el);
+          const borde = pzClaro(col) ? '#111827' : '#ffffff';
           const hit = <circle cx={el.x} cy={el.y} r={u * 1.1} fill="transparent" />;
           switch (el.tipo) {
             case 'atk': case 'def': case 'gk':
               return (
                 <g data-id={el.id}>
                   <circle cx={el.x} cy={el.y} r={u * 1.5} fill="transparent" />
-                  <circle cx={el.x} cy={el.y} r={u} fill={PZ_COLOR[el.tipo]} stroke="#ffffff" strokeWidth={u * 0.15} />
-                  <text x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.05} fontWeight="700" fontFamily={PZ_FUENTE} fill={el.tipo === 'gk' ? '#111827' : '#ffffff'}>{el.label}</text>
+                  <circle cx={el.x} cy={el.y} r={u} fill={col} stroke="#ffffff" strokeWidth={u * 0.15} />
+                  <text x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.05} fontWeight="700" fontFamily={PZ_FUENTE} fill={pzClaro(col) ? '#111827' : '#ffffff'}>{el.label}</text>
                 </g>
               );
             case 'bola':
-              return <g data-id={el.id}>{hit}<circle cx={el.x} cy={el.y} r={u * 0.42} fill="#ffffff" stroke="#111827" strokeWidth={u * 0.1} /></g>;
+              return <g data-id={el.id}>{hit}<circle cx={el.x} cy={el.y} r={u * 0.42} fill={col} stroke={borde} strokeWidth={u * 0.1} /></g>;
             case 'cono':
-              return <g data-id={el.id}>{hit}<polygon points={`${el.x},${el.y - u * 0.7} ${el.x + u * 0.6},${el.y + u * 0.45} ${el.x - u * 0.6},${el.y + u * 0.45}`} fill={PZ_COLOR.cono} stroke="#ffffff" strokeWidth={u * 0.1} /></g>;
+              return <g data-id={el.id}>{hit}<polygon points={`${el.x},${el.y - u * 0.7} ${el.x + u * 0.6},${el.y + u * 0.45} ${el.x - u * 0.6},${el.y + u * 0.45}`} fill={col} stroke={borde} strokeWidth={u * 0.1} /></g>;
             case 'porteria': {
               const a = u * 1.4, b = u * 0.6;
               return (
                 <g data-id={el.id} transform={`rotate(${el.rot || 0} ${el.x} ${el.y})`}>
-                  <rect x={el.x - a} y={el.y - b} width={a * 2} height={b * 2} fill="rgba(255,255,255,0.25)" />
-                  <path d={`M${el.x - a},${el.y + b} L${el.x - a},${el.y - b} L${el.x + a},${el.y - b} L${el.x + a},${el.y + b}`} fill="none" stroke="#ffffff" strokeWidth={u * 0.25} />
+                  <rect x={el.x - a} y={el.y - b} width={a * 2} height={b * 2} fill={col} fillOpacity={0.25} />
+                  <path d={`M${el.x - a},${el.y + b} L${el.x - a},${el.y - b} L${el.x + a},${el.y - b} L${el.x + a},${el.y + b}`} fill="none" stroke={col} strokeWidth={u * 0.25} />
                 </g>
               );
             }
             case 'texto':
-              return <text data-id={el.id} x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.1} fontWeight="700" fontFamily={PZ_FUENTE} fill="#ffffff" stroke="#111827" strokeWidth={u * 0.22} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>{el.texto}</text>;
+              return <text data-id={el.id} x={el.x} y={el.y} dy="0.35em" textAnchor="middle" fontSize={u * 1.1} fontWeight="700" fontFamily={PZ_FUENTE} fill={col} stroke={pzClaro(col) ? '#111827' : '#ffffff'} strokeWidth={u * 0.22} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>{el.texto}</text>;
             case 'pase': case 'mov': case 'conduccion': {
               const head = u * 0.9;
               const f = pzFlecha(el.x1, el.y1, el.x2, el.y2, head);
-              const color = el.tipo === 'conduccion' ? PZ_COLOR.conduccion : '#ffffff';
+              const color = col;
               let cuerpo;
               if (el.tipo === 'conduccion') {
                 const paso = u * 0.55, amp = u * 0.4;
@@ -751,7 +761,7 @@
               );
             }
             case 'zona':
-              return <rect data-id={el.id} x={Math.min(el.x1, el.x2)} y={Math.min(el.y1, el.y2)} width={Math.abs(el.x2 - el.x1)} height={Math.abs(el.y2 - el.y1)} fill="rgba(255,255,255,0.15)" stroke="#ffffff" strokeWidth={sw * 0.8} strokeDasharray={`${u * 0.5} ${u * 0.35}`} />;
+              return <rect data-id={el.id} x={Math.min(el.x1, el.x2)} y={Math.min(el.y1, el.y2)} width={Math.abs(el.x2 - el.x1)} height={Math.abs(el.y2 - el.y1)} fill={col} fillOpacity={0.15} stroke={col} strokeWidth={sw * 0.8} strokeDasharray={`${u * 0.5} ${u * 0.35}`} />;
             default: return null;
           }
         }
@@ -799,11 +809,20 @@
           const [sel, setSel] = useState(null);
           const [borrador, setBorrador] = useState(null);
           const [guardando, setGuardando] = useState(false);
+          const [tam, setTam] = useState((inicial && PZ_TAMANOS.includes(inicial.tam)) ? inicial.tam : 1);
+          const [color, setColor] = useState(null); // color para lo nuevo; null = el de cada tipo
           const svgRef = useRef(null);
           const arrastre = useRef(null);
           const elsRef = useRef(els); elsRef.current = els;
           const [vx, vy, vw, vh] = PZ_VISTAS[vista].vb;
           const u = vw / 42;
+          const ue = u * tam; // tamaño de fichas, flechas y textos
+          const iTam = PZ_TAMANOS.indexOf(tam);
+          const conColor = (el) => color ? { ...el, color } : el;
+          const pintar = (c) => {
+            if (sel) commit(elsRef.current.map(e => e.id === sel ? { ...e, color: c } : e));
+            else setColor(c);
+          };
           // El svg mide exactamente lo que el viewBox: con "meet" se vería campo fuera del encuadre que luego no sale en la imagen.
           const cajaRef = useRef(null);
           const [caja, setCaja] = useState({ w: 0, h: 0 });
@@ -860,16 +879,16 @@
               return;
             }
             if (PZ_TRAZOS.includes(herr)) {
-              setBorrador({ id: pzId(), tipo: herr, x1: p.x, y1: p.y, x2: p.x, y2: p.y });
+              setBorrador(conColor({ id: pzId(), tipo: herr, x1: p.x, y1: p.y, x2: p.x, y2: p.y }));
               svgRef.current.setPointerCapture(e.pointerId);
               return;
             }
             if (herr === 'texto') {
               const t = window.prompt('Texto:');
-              if (t && t.trim()) commit([...elsRef.current, { id: pzId(), tipo: 'texto', x: p.x, y: p.y, texto: t.trim().slice(0, 40) }]);
+              if (t && t.trim()) commit([...elsRef.current, conColor({ id: pzId(), tipo: 'texto', x: p.x, y: p.y, texto: t.trim().slice(0, 40) })]);
               return;
             }
-            const nuevo = { id: pzId(), tipo: herr, x: p.x, y: p.y };
+            const nuevo = conColor({ id: pzId(), tipo: herr, x: p.x, y: p.y });
             if (['atk', 'def', 'gk'].includes(herr)) nuevo.label = siguiente(herr);
             commit([...elsRef.current, nuevo]);
           };
@@ -919,7 +938,7 @@
               const ctx = c.getContext('2d');
               ctx.fillStyle = PZ_COLOR.cesped; ctx.fillRect(0, 0, W, H);
               ctx.drawImage(img, 0, 0, W, H);
-              onGuardar({ image: c.toDataURL('image/jpeg', 0.85), diagram: { vista, elementos: elsRef.current } });
+              onGuardar({ image: c.toDataURL('image/jpeg', 0.85), diagram: { vista, tam, elementos: elsRef.current } });
             } catch (err) {
               console.warn('Pizarra: no se pudo crear la imagen', err);
               alert('No se ha podido guardar el dibujo. Probad otra vez o subid una foto.');
@@ -948,7 +967,7 @@
               </div>
               <div className="flex gap-1 px-2 py-2 overflow-x-auto border-b border-slate-700">
                 {PZ_HERRAMIENTAS.map(([id, nombre]) => (
-                  <button key={id} onClick={() => { setHerr(id); if (id !== 'mover') setSel(null); }} title={nombre} aria-label={nombre} aria-pressed={herr === id}
+                  <button key={id} onClick={() => { setHerr(id); setColor(null); if (id !== 'mover') setSel(null); }} title={nombre} aria-label={nombre} aria-pressed={herr === id}
                     className={`shrink-0 flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg ${herr === id ? 'bg-slate-600 ring-2 ring-lime-400' : 'hover:bg-slate-800'}`}>
                     <PzIcono id={id} />
                     <span className="text-[10px] text-slate-300 font-medium">{nombre}</span>
@@ -960,13 +979,26 @@
                   style={{ touchAction: 'none', cursor: herr === 'mover' ? 'default' : 'crosshair', display: 'block' }}
                   onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
                   <PzCampo vista={vista} />
-                  {els.map(el => <PzElemento key={el.id} el={el} u={u} />)}
-                  {borrador && <PzElemento el={borrador} u={u} />}
-                  {selEl && <PzSeleccion el={selEl} u={u} />}
+                  {els.map(el => <PzElemento key={el.id} el={el} u={ue} />)}
+                  {borrador && <PzElemento el={borrador} u={ue} />}
+                  {selEl && <PzSeleccion el={selEl} u={ue} />}
                 </svg>
               </div>
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-t border-slate-700 text-xs text-slate-300">
-                <span>{ayuda}</span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 border-t border-slate-700 text-xs text-slate-300">
+                <span className="basis-full">{selEl ? 'Elemento seleccionado: cambia su color o elimínalo.' : ayuda}</span>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Color">
+                  <span className="mr-1 font-bold">Color</span>
+                  {PZ_PALETA.map(([n, c]) => {
+                    const activo = selEl ? pzColor(selEl).toLowerCase() === c.toLowerCase() : color === c;
+                    return <button key={c} onClick={() => pintar(c)} title={n} aria-label={n} aria-pressed={activo}
+                      className={`w-6 h-6 rounded-full border-2 ${activo ? 'border-lime-400 ring-2 ring-lime-400' : 'border-slate-500'}`} style={{ background: c }} />;
+                  })}
+                </div>
+                <div className="flex items-center gap-1.5" role="group" aria-label="Tamaño">
+                  <span className="font-bold">Tamaño</span>
+                  <button onClick={() => setTam(PZ_TAMANOS[iTam - 1])} disabled={iTam <= 0} aria-label="Más pequeño" className={`${btn} bg-slate-700 text-white`}>A−</button>
+                  <button onClick={() => setTam(PZ_TAMANOS[iTam + 1])} disabled={iTam >= PZ_TAMANOS.length - 1} aria-label="Más grande" className={`${btn} bg-slate-700 text-white`}>A+</button>
+                </div>
                 {selEl && (
                   <div className="ml-auto flex gap-2">
                     {selEl.tipo === 'porteria' && <button onClick={girar} className={`${btn} bg-slate-700 text-white`}>Girar</button>}

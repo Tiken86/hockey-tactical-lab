@@ -40,6 +40,117 @@
         const fmtFecha = (s) => s ? new Date(s).toLocaleString('es-ES') : '—';
         const TIPOS = ['DIRIGIDA', 'ESTRUCTURADA', 'ESPECIAL'];
 
+        // Vídeo de cada momento si el grupo no pegó otro (los mismos que MOMENTS en index.html)
+        const VIDEO_MOMENTO = {
+          MPP: 'https://www.youtube.com/watch?v=QzD5K5RMyB4',
+          MTF: 'https://www.youtube.com/watch?v=zG12x6CQx2c',
+          MRO: 'https://www.youtube.com/watch?v=oxu2G3ux67k',
+          MRC: 'https://www.youtube.com/watch?v=bzpEpFuCd6Q',
+        };
+        // Igual que parseVideo de index.html, pero solo deja enlaces http(s): la URL la escriben los alumnos
+        function parseVideo(url) {
+          const u = (url || '').trim();
+          if (!/^https?:\/\//i.test(u)) return null;
+          let m = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
+          if (m) return { embed: `https://www.youtube.com/embed/${m[1]}`, url: u };
+          m = u.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+          if (m) return { embed: `https://player.vimeo.com/video/${m[1]}`, url: u };
+          return { embed: null, url: u };
+        }
+        const videoDe = (d) => parseVideo(d.videoUrl || VIDEO_MOMENTO[d.momentId] || '');
+
+        function VideoGrupo({ d }) {
+          const v = videoDe(d);
+          if (!v) return <p className="text-slate-400 p-6">Este grupo no tiene vídeo.</p>;
+          return (
+            <div className="space-y-2">
+              {v.embed ? (
+                <div className="aspect-video w-full max-h-[75vh] rounded-lg overflow-hidden bg-black">
+                  <iframe title="Vídeo analizado" src={v.embed} className="w-full h-full" allowFullScreen frameBorder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+                </div>
+              ) : <p className="text-slate-500">Este enlace no se puede incrustar:</p>}
+              <a href={v.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline text-sm break-all">{v.url}</a>
+              {!d.videoUrl && <p className="text-xs text-slate-400">No pegaron enlace: es el vídeo de su momento.</p>}
+            </div>
+          );
+        }
+
+        function AnalisisGrupo({ analysis }) {
+          if (analysis.length === 0) return <p className="text-slate-400">Sin análisis.</p>;
+          return (
+            <div className="space-y-3">
+              {analysis.map((a, i) => (
+                <div key={i} className="border border-slate-200 rounded-lg p-3">
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded">{a.situation}</span>
+                    <span className="bg-purple-100 text-purple-800 text-xs font-bold px-2 py-1 rounded">{a.role}</span>
+                  </div>
+                  <p><span className="font-bold text-red-500">Problema:</span> {a.problem}</p>
+                  <p><span className="font-bold text-slate-400">Causa:</span> <i>{a.cause}</i></p>
+                  <p><span className="font-bold text-green-600">Solución:</span> {a.solution}</p>
+                  {a.behavior && <p><span className="font-bold text-slate-400">Comportamiento:</span> {a.behavior}</p>}
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        // El orden de la exposición: primero el vídeo, luego el análisis y las 3 tareas
+        const pestanasDe = (d) => [['VIDEO', 'Vídeo'], ['ANALISIS', `Análisis (${(d.analysis || []).length})`], ...TIPOS.map(k => [k, TAREAS[k]])];
+
+        function Trabajo({ grupo, pestana, setPestana }) {
+          const d = grupo.data || {};
+          const analysis = d.analysis || [];
+          return (
+            <div>
+              <div className="flex flex-wrap gap-2 mb-4" role="tablist">
+                {pestanasDe(d).map(([k, txt]) => (
+                  <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                    className={`px-3 py-2 rounded-lg text-sm font-bold ${pestana === k ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{txt}</button>
+                ))}
+              </div>
+              {pestana === 'VIDEO' ? <VideoGrupo d={d} />
+                : pestana === 'ANALISIS' ? <AnalisisGrupo analysis={analysis} />
+                : <Tarea tipo={pestana} t={(d.tasks || {})[pestana]} analysis={analysis} />}
+            </div>
+          );
+        }
+
+        // Ventana para el proyector: solo el trabajo, sin rúbrica ni notas. Sigue al panel por BroadcastChannel
+        // (mismo navegador): grupo y pestaña que el profesor tenga abiertos en «Evaluar».
+        const CANAL = 'htl-proyectar';
+        function Proyeccion() {
+          const [estado, setEstado] = useState(null);
+          useEffect(() => {
+            if (!window.BroadcastChannel) return;
+            const ch = new BroadcastChannel(CANAL);
+            ch.onmessage = (e) => { if (e.data && e.data.tipo === 'estado') setEstado(e.data); };
+            ch.postMessage({ tipo: 'hola' });
+            return () => ch.close();
+          }, []);
+          if (!estado || !estado.grupo) {
+            return (
+              <div className="min-h-screen bg-slate-900 text-slate-300 flex items-center justify-center p-8 text-center">
+                <p className="text-xl">Esperando… Abre un grupo con «Evaluar» en el panel del profesor.</p>
+              </div>
+            );
+          }
+          const g = estado.grupo;
+          const d = g.data || {};
+          return (
+            <div className="min-h-screen bg-slate-100 p-4 md:p-6">
+              <div className="max-w-6xl mx-auto">
+                <h1 className="text-3xl font-black text-slate-800">{g.nombre_grupo}</h1>
+                <p className="text-slate-600 mb-4">{MOMENTOS[d.momentId] || ''} · {(d.members || []).map(m => `${m.nombre} ${m.apellidos}`.trim()).join(' · ')}</p>
+                <div className="bg-white rounded-xl border border-slate-200 p-4 text-lg">
+                  <Trabajo grupo={g} pestana={estado.pestana} setPestana={(p) => setEstado({ ...estado, pestana: p })} />
+                </div>
+              </div>
+            </div>
+          );
+        }
+
         // Misma rúbrica que la guía de los alumnos (RUBRICA en index.html): si cambia allí, cambiarla aquí
         const RUBRICA = [
           { id: 'C1', nombre: 'Análisis del momento', peso: 15, desc: 'Situación, causa, solución y comportamiento bien identificados.' },
@@ -89,14 +200,21 @@
 
         function Evaluar({ grupo, ev, onEval, onRecargar, onClose }) {
           const d = grupo.data || {};
-          const analysis = d.analysis || [];
-          const tasks = d.tasks || {};
-          const [pestana, setPestana] = useState('DIRIGIDA');
+          const [pestana, setPestana] = useState('VIDEO');
+          // La ventana del proyector enseña lo mismo que aquí (sin la rúbrica)
+          useEffect(() => {
+            if (!window.BroadcastChannel) return;
+            const ch = new BroadcastChannel(CANAL);
+            const enviar = () => ch.postMessage({ tipo: 'estado', grupo, pestana });
+            ch.onmessage = (e) => { if (e.data && e.data.tipo === 'hola') enviar(); };
+            enviar();
+            return () => ch.close();
+          }, [grupo, pestana]);
+          const proyectar = () => window.open(location.pathname + '?proyectar=1', 'htl-proyector', 'popup,width=1280,height=800');
           const c = (ev && ev.c) || {};
           const nota = notaDe(ev);
           const faltan = RUBRICA.filter(r => typeof c[r.id] !== 'number').map(r => r.id);
           const poner = (id, v) => onEval({ ...ev, c: { ...c, [id]: c[id] === v ? undefined : v } });
-          const pestanas = [['ANALISIS', `Análisis (${analysis.length})`], ...TIPOS.map(k => [k, TAREAS[k]])];
           return (
             <div role="dialog" aria-label="Evaluar exposición" className="fixed inset-0 z-50 bg-slate-100 overflow-y-auto">
               <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -106,36 +224,14 @@
                   <p className="text-sm text-slate-700"><b>Integrantes:</b> {(d.members || []).map(m => `${m.nombre} ${m.apellidos}`.trim()).join(' · ') || '—'}</p>
                 </div>
                 <div className="flex gap-2">
+                  <button onClick={proyectar} title="Abre una ventana con su trabajo, sin la rúbrica: llévala al proyector" className="bg-blue-600 text-white px-3 py-2 rounded-lg font-bold text-sm">Proyectar</button>
                   <button onClick={onRecargar} className="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-bold text-sm">Actualizar</button>
                   <button onClick={onClose} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-sm">Cerrar</button>
                 </div>
               </div>
               <div className="p-4 grid lg:grid-cols-3 gap-4 max-w-7xl mx-auto">
                 <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap gap-2 mb-4" role="tablist">
-                    {pestanas.map(([k, txt]) => (
-                      <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
-                        className={`px-3 py-2 rounded-lg text-sm font-bold ${pestana === k ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{txt}</button>
-                    ))}
-                  </div>
-                  {pestana === 'ANALISIS' ? (
-                    analysis.length === 0 ? <p className="text-slate-400">Sin análisis.</p> : (
-                      <div className="space-y-3">
-                        {analysis.map((a, i) => (
-                          <div key={i} className="border border-slate-200 rounded-lg p-3">
-                            <div className="flex flex-wrap gap-2 mb-2">
-                              <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded">{a.situation}</span>
-                              <span className="bg-purple-100 text-purple-800 text-xs font-bold px-2 py-1 rounded">{a.role}</span>
-                            </div>
-                            <p><span className="font-bold text-red-500">Problema:</span> {a.problem}</p>
-                            <p><span className="font-bold text-slate-400">Causa:</span> <i>{a.cause}</i></p>
-                            <p><span className="font-bold text-green-600">Solución:</span> {a.solution}</p>
-                            {a.behavior && <p><span className="font-bold text-slate-400">Comportamiento:</span> {a.behavior}</p>}
-                          </div>
-                        ))}
-                      </div>
-                    )
-                  ) : <Tarea tipo={pestana} t={tasks[pestana]} analysis={analysis} />}
+                  <Trabajo grupo={grupo} pestana={pestana} setPestana={setPestana} />
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 lg:sticky lg:top-24 self-start">
                   <div className="flex items-baseline justify-between">
@@ -418,7 +514,8 @@
           );
         }
 
-        ReactDOM.createRoot(document.getElementById('root')).render(<Panel />);
+        const esProyector = new URLSearchParams(location.search).has('proyectar');
+        ReactDOM.createRoot(document.getElementById('root')).render(esProyector ? <Proyeccion /> : <Panel />);
     </script>
 </body>
 </html>

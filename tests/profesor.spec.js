@@ -53,6 +53,44 @@ test('evaluar mientras exponen: ver el trabajo, puntuar la rúbrica y descargar 
   await context.close();
 });
 
+test('exponer: primero el vídeo que analizaron y, en la ventana del proyector, su trabajo sin la rúbrica', async ({ browser }) => {
+  const backend = new Backend();
+  backend.seed('VIDE0001', { ...datosVacios('Con Vídeo'), momentId: 'MTF', videoUrl: 'https://youtu.be/AbCdEfGhIjK',
+    tasks: { DIRIGIDA: tarea('DIRIGIDA'), ESTRUCTURADA: null, ESPECIAL: null, COMPETITIVA: null } }, { entregado: true });
+  backend.seed('SINV0001', { ...datosVacios('Sin Enlace'), momentId: 'MRO' }, { entregado: true });
+  backend.seed('MALO0001', { ...datosVacios('Enlace Raro'), momentId: 'MPP', videoUrl: 'javascript:alert(1)' }, { entregado: true });
+  const { context, page, errores } = await abrir(browser, backend, { pagina: 'profesor.html' });
+  await entrar(page);
+  const dlg = page.getByRole('dialog', { name: 'Evaluar exposición' });
+
+  await page.getByRole('row', { name: /Con Vídeo/ }).getByRole('button', { name: 'Evaluar' }).click();
+  await expect(dlg.getByRole('tab', { name: 'Vídeo' })).toHaveAttribute('aria-selected', 'true'); // se empieza por el vídeo
+  await expect(dlg.locator('iframe[title="Vídeo analizado"]')).toHaveAttribute('src', 'https://www.youtube.com/embed/AbCdEfGhIjK');
+
+  const [proy] = await Promise.all([context.waitForEvent('page'), dlg.getByRole('button', { name: 'Proyectar' }).click()]);
+  const errProy = []; proy.on('pageerror', e => errProy.push(String(e)));
+  await expect(proy.getByRole('heading', { name: 'Con Vídeo' })).toBeVisible();
+  await expect(proy.locator('iframe[title="Vídeo analizado"]')).toHaveAttribute('src', 'https://www.youtube.com/embed/AbCdEfGhIjK');
+  await expect(proy.getByText('Rúbrica')).toHaveCount(0);
+
+  await dlg.getByRole('tab', { name: 'Tarea Dirigida' }).click(); // el proyector sigue al panel
+  await expect(proy.getByText('Objetivo DIRIGIDA')).toBeVisible();
+
+  await dlg.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('row', { name: /Sin Enlace/ }).getByRole('button', { name: 'Evaluar' }).click();
+  await expect(proy.getByRole('heading', { name: 'Sin Enlace' })).toBeVisible(); // cambia solo al abrir otro grupo
+  await expect(proy.locator('iframe[title="Vídeo analizado"]')).toHaveAttribute('src', 'https://www.youtube.com/embed/oxu2G3ux67k'); // el de su momento
+  await expect(proy.getByText('No pegaron enlace: es el vídeo de su momento.')).toBeVisible();
+
+  await dlg.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('row', { name: /Enlace Raro/ }).getByRole('button', { name: 'Evaluar' }).click();
+  await expect(dlg.getByText('Este grupo no tiene vídeo.')).toBeVisible(); // javascript: no se convierte en enlace
+
+  expect(errores).toEqual([]);
+  expect(errProy).toEqual([]);
+  await context.close();
+});
+
 test('panel del profesor: clave, lista de grupos y ver una entrega', async ({ browser }) => {
   const backend = new Backend();
   backend.seed('ENTR0001', { ...datosVacios('Grupo Entregado'), momentId: 'MPP', members: [{ id: 1, nombre: 'Ana', apellidos: 'Pérez' }] }, { entregado: true });

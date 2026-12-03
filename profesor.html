@@ -20,7 +20,7 @@
 <body>
     <div id="root"></div>
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect } = React;
 
         const SUPABASE_URL = 'https://hucsouzfffhqlrogyxwn.supabase.co';
         const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh1Y3NvdXpmZmZocWxyb2d5eHduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NDYwNDksImV4cCI6MjA5NjUyMjA0OX0.UPGfdAk8gBclAwhBv4wiXUw5kBRVfhqx7l4emAMrgbQ';
@@ -38,6 +38,135 @@
         }; // COMPETITIVA ya no se pide (2026-27): solo sale si una entrega antigua la trae
 
         const fmtFecha = (s) => s ? new Date(s).toLocaleString('es-ES') : '—';
+        const TIPOS = ['DIRIGIDA', 'ESTRUCTURADA', 'ESPECIAL'];
+
+        // Misma rúbrica que la guía de los alumnos (RUBRICA en index.html): si cambia allí, cambiarla aquí
+        const RUBRICA = [
+          { id: 'C1', nombre: 'Análisis del momento', peso: 15, desc: 'Situación, causa, solución y comportamiento bien identificados.' },
+          { id: 'C2', nombre: 'Coherencia del gradiente', peso: 30, desc: 'Las 3 tareas resuelven los mismos problemas subiendo la especificidad.' },
+          { id: 'C3', nombre: 'Diseño de tareas', peso: 25, desc: 'Organización, espacios, normas y diagrama en cada tarea.' },
+          { id: 'C4', nombre: 'Identificación de niveles', peso: 15, desc: 'Cada tarea bien clasificada; fronteras respetadas.' },
+          { id: 'C5', nombre: 'Respuesta a preguntas', peso: 15, desc: 'Responder correctamente a las preguntas del profesor y de los grupos.' },
+        ];
+        const notaDe = (ev) => {
+          if (!ev || !ev.c || RUBRICA.some(r => typeof ev.c[r.id] !== 'number')) return null;
+          return Math.round(RUBRICA.reduce((s, r) => s + ev.c[r.id] * r.peso, 0) / 10) / 10;
+        };
+        const fmtNota = (n) => n == null ? '—' : n.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+        // Las notas se guardan en este navegador (la BD no tiene sitio para ellas): exportar el CSV al acabar
+        const EVAL_KEY = 'htl_evaluaciones_v1';
+        const leerEvals = () => { try { return JSON.parse(localStorage.getItem(EVAL_KEY)) || {}; } catch (e) { return {}; } };
+
+        function Tarea({ tipo, t, analysis }) {
+          if (!t) return <p className="text-slate-400 text-lg p-6">{TAREAS[tipo]}: <i>no diseñada</i></p>;
+          const problemas = analysis.filter(a => (t.linkedAnalysisIds || []).includes(a.id));
+          return (
+            <div className="space-y-4">
+              {t.image
+                ? <img src={t.image} alt={'Diagrama ' + TAREAS[tipo]} className="w-full max-h-[60vh] object-contain bg-slate-100 rounded-lg border" />
+                : <p className="text-slate-400 text-sm italic">Sin diagrama.</p>}
+              <div className="grid md:grid-cols-2 gap-4 text-base">
+                <div className="space-y-2">
+                  <p><b>Objetivo:</b> {t.objective || '—'}</p>
+                  <p><b>Jugadores:</b> {t.players || '—'} · <b>Espacio:</b> {t.space || '—'}</p>
+                  <p className="whitespace-pre-wrap"><b>Reglas:</b> {t.rules || '—'}</p>
+                </div>
+                <div className="space-y-2">
+                  <div>
+                    <b>Problema que ataca:</b>
+                    {problemas.length === 0 ? <span className="text-slate-400"> —</span> : (
+                      <ul className="list-disc ml-5">{problemas.map(a => <li key={a.id}>{a.problem} <span className="text-slate-400 text-sm">({a.situation})</span></li>)}</ul>
+                    )}
+                  </div>
+                  {(t.progression || t.regression) && <p><b>Progresión:</b> {t.progression || '—'} · <b>Regresión:</b> {t.regression || '—'}</p>}
+                  {(t.adaptMD4 || t.adaptMD3) && <p><b>MD-4:</b> {t.adaptMD4 || '—'} · <b>MD-3:</b> {t.adaptMD3 || '—'}</p>}
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        function Evaluar({ grupo, ev, onEval, onRecargar, onClose }) {
+          const d = grupo.data || {};
+          const analysis = d.analysis || [];
+          const tasks = d.tasks || {};
+          const [pestana, setPestana] = useState('DIRIGIDA');
+          const c = (ev && ev.c) || {};
+          const nota = notaDe(ev);
+          const faltan = RUBRICA.filter(r => typeof c[r.id] !== 'number').map(r => r.id);
+          const poner = (id, v) => onEval({ ...ev, c: { ...c, [id]: c[id] === v ? undefined : v } });
+          const pestanas = [['ANALISIS', `Análisis (${analysis.length})`], ...TIPOS.map(k => [k, TAREAS[k]])];
+          return (
+            <div role="dialog" aria-label="Evaluar exposición" className="fixed inset-0 z-50 bg-slate-100 overflow-y-auto">
+              <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-black text-slate-800">{grupo.nombre_grupo}</h2>
+                  <p className="text-xs text-slate-500">{MOMENTOS[d.momentId] || 'Sin momento'} · {grupo.entregado ? 'Entregado ' + fmtFecha(grupo.entregado_at) : 'Sin entregar (aún pueden cambiarlo)'}</p>
+                  <p className="text-sm text-slate-700"><b>Integrantes:</b> {(d.members || []).map(m => `${m.nombre} ${m.apellidos}`.trim()).join(' · ') || '—'}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={onRecargar} className="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-bold text-sm">Actualizar</button>
+                  <button onClick={onClose} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-sm">Cerrar</button>
+                </div>
+              </div>
+              <div className="p-4 grid lg:grid-cols-3 gap-4 max-w-7xl mx-auto">
+                <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap gap-2 mb-4" role="tablist">
+                    {pestanas.map(([k, txt]) => (
+                      <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                        className={`px-3 py-2 rounded-lg text-sm font-bold ${pestana === k ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{txt}</button>
+                    ))}
+                  </div>
+                  {pestana === 'ANALISIS' ? (
+                    analysis.length === 0 ? <p className="text-slate-400">Sin análisis.</p> : (
+                      <div className="space-y-3">
+                        {analysis.map((a, i) => (
+                          <div key={i} className="border border-slate-200 rounded-lg p-3">
+                            <div className="flex flex-wrap gap-2 mb-2">
+                              <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded">{a.situation}</span>
+                              <span className="bg-purple-100 text-purple-800 text-xs font-bold px-2 py-1 rounded">{a.role}</span>
+                            </div>
+                            <p><span className="font-bold text-red-500">Problema:</span> {a.problem}</p>
+                            <p><span className="font-bold text-slate-400">Causa:</span> <i>{a.cause}</i></p>
+                            <p><span className="font-bold text-green-600">Solución:</span> {a.solution}</p>
+                            {a.behavior && <p><span className="font-bold text-slate-400">Comportamiento:</span> {a.behavior}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : <Tarea tipo={pestana} t={tasks[pestana]} analysis={analysis} />}
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 lg:sticky lg:top-24 self-start">
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="font-black text-slate-800">Rúbrica</h3>
+                    <div className="text-right">
+                      <span className="text-3xl font-black text-slate-800" aria-label="Nota">{fmtNota(nota)}</span>
+                      <span className="text-slate-400 text-sm"> / 10</span>
+                      {faltan.length > 0 && <p className="text-xs text-amber-600">Falta {faltan.join(', ')}</p>}
+                    </div>
+                  </div>
+                  {RUBRICA.map(r => (
+                    <div key={r.id} role="group" aria-label={r.id}>
+                      <p className="text-sm font-bold text-slate-700">{r.id} · {r.nombre} <span className="text-slate-400 font-normal">{r.peso} %</span></p>
+                      <p className="text-xs text-slate-500 mb-1">{r.desc}</p>
+                      <div className="grid grid-cols-11 gap-1">
+                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => (
+                          <button key={v} onClick={() => poner(r.id, v)} aria-pressed={c[r.id] === v}
+                            className={`h-8 rounded text-sm font-bold ${c[r.id] === v ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{v}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <textarea placeholder="Comentarios para el grupo…" rows={4}
+                    className="w-full p-2 border border-slate-300 rounded-lg text-sm"
+                    value={(ev && ev.comentario) || ''} onChange={(e) => onEval({ ...ev, comentario: e.target.value })} />
+                  <p className="text-xs text-slate-400">Se guarda solo, en este navegador. Al acabar, «Descargar notas (CSV)» en la lista.</p>
+                </div>
+              </div>
+            </div>
+          );
+        }
 
         function Modal({ grupo, onClose }) {
           const d = grupo.data || {};
@@ -119,6 +248,62 @@
           const [loading, setLoading] = useState(false);
           const [error, setError] = useState('');
           const [verGrupo, setVerGrupo] = useState(null);
+          const [evalGrupo, setEvalGrupo] = useState(null);
+          const [evals, setEvals] = useState(leerEvals);
+          const [soloEntregados, setSoloEntregados] = useState(false);
+
+          const guardarEval = (codigo, ev) => {
+            setEvals(prev => {
+              const sig = { ...prev, [codigo]: { ...ev, at: new Date().toISOString() } };
+              try { localStorage.setItem(EVAL_KEY, JSON.stringify(sig)); } catch (e) {}
+              return sig;
+            });
+          };
+
+          // La lista se pone al día sola: un grupo que entrega aparece sin pulsar nada
+          useEffect(() => {
+            if (!auth) return;
+            const t = setInterval(() => {
+              sb.rpc('profesor_listar', { p_clave: clave }).then(({ data, error }) => { if (!error) setGrupos(data || []); });
+            }, 20000);
+            return () => clearInterval(t);
+          }, [auth, clave]);
+
+          const obtener = async (codigo) => {
+            const { data, error } = await sb.rpc('profesor_obtener', { p_clave: clave, p_codigo: codigo });
+            return (error || !data || !data.length) ? null : data[0];
+          };
+          const evaluar = async (codigo) => {
+            setLoading(true);
+            const g = await obtener(codigo);
+            setLoading(false);
+            if (!g) { setError('No se pudo abrir el grupo.'); return; }
+            setEvalGrupo(g);
+          };
+
+          const descargarNotas = async () => {
+            setLoading(true);
+            const filas = [['Grupo', 'Código', 'Nombre', 'Apellidos', ...RUBRICA.map(r => `${r.id} (${r.peso}%)`), 'Nota', 'Comentario']];
+            for (const g of grupos) {
+              const ev = evals[g.codigo];
+              if (!ev) continue;
+              const full = await obtener(g.codigo);
+              const miembros = (full && full.data && full.data.members && full.data.members.length) ? full.data.members : [{ nombre: '', apellidos: '' }];
+              const nota = notaDe(ev);
+              for (const m of miembros) {
+                filas.push([g.nombre_grupo, g.codigo, m.nombre || '', m.apellidos || '',
+                  ...RUBRICA.map(r => typeof (ev.c || {})[r.id] === 'number' ? String(ev.c[r.id]) : ''),
+                  nota == null ? '' : fmtNota(nota), ev.comentario || '']);
+              }
+            }
+            setLoading(false);
+            // ; y BOM: Excel en español lo abre con columnas y acentos bien
+            const csv = '﻿' + filas.map(f => f.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+            const link = document.createElement('a');
+            link.download = `notas-seminario-${new Date().toISOString().slice(0, 10)}.csv`;
+            link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            link.click();
+          };
 
           const entrar = async () => {
             setError('');
@@ -166,15 +351,23 @@
           }
 
           const entregados = grupos.filter(g => g.entregado).length;
+          const evaluados = grupos.filter(g => notaDe(evals[g.codigo]) != null).length;
+          const lista = soloEntregados ? grupos.filter(g => g.entregado) : grupos;
           return (
             <div className="min-h-screen bg-slate-50 p-4 md:p-8">
               <div className="max-w-5xl mx-auto">
                 <div className="flex flex-wrap justify-between items-center mb-6 gap-3 no-print">
                   <div>
                     <h1 className="text-2xl md:text-3xl font-black text-slate-800">Entregas del Seminario</h1>
-                    <p className="text-slate-500 text-sm">{grupos.length} grupos · {entregados} entregados</p>
+                    <p className="text-slate-500 text-sm">{grupos.length} grupos · {entregados} entregados · {evaluados} evaluados</p>
                   </div>
-                  <button onClick={refrescar} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-sm">{loading ? 'Cargando…' : 'Refrescar'}</button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-sm text-slate-600 flex items-center gap-1">
+                      <input type="checkbox" checked={soloEntregados} onChange={(e) => setSoloEntregados(e.target.checked)} /> Solo entregados
+                    </label>
+                    <button onClick={descargarNotas} disabled={loading || Object.keys(evals).length === 0} className="bg-green-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg font-bold text-sm">Descargar notas (CSV)</button>
+                    <button onClick={refrescar} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-sm">{loading ? 'Cargando…' : 'Refrescar'}</button>
+                  </div>
                 </div>
                 {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
                 <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
@@ -185,14 +378,15 @@
                         <th className="p-3">Código</th>
                         <th className="p-3">Estado</th>
                         <th className="p-3">Última edición</th>
+                        <th className="p-3">Nota</th>
                         <th className="p-3"></th>
                       </tr>
                     </thead>
                     <tbody>
-                      {grupos.length === 0 && (
-                        <tr><td colSpan="5" className="p-6 text-center text-slate-400">Aún no hay grupos.</td></tr>
+                      {lista.length === 0 && (
+                        <tr><td colSpan="6" className="p-6 text-center text-slate-400">{soloEntregados ? 'Aún no ha entregado ningún grupo.' : 'Aún no hay grupos.'}</td></tr>
                       )}
-                      {grupos.map((g) => (
+                      {lista.map((g) => (
                         <tr key={g.codigo} className="border-t border-slate-100 hover:bg-slate-50">
                           <td className="p-3 font-bold text-slate-800">{g.nombre_grupo}</td>
                           <td className="p-3 font-mono text-slate-600">{g.codigo}</td>
@@ -202,7 +396,9 @@
                               : <span className="bg-slate-100 text-slate-500 text-xs font-bold px-2 py-1 rounded-full">Borrador</span>}
                           </td>
                           <td className="p-3 text-slate-500 text-xs">{fmtFecha(g.updated_at)}</td>
-                          <td className="p-3 text-right">
+                          <td className="p-3 font-bold text-slate-800">{fmtNota(notaDe(evals[g.codigo]))}</td>
+                          <td className="p-3 text-right whitespace-nowrap">
+                            <button onClick={() => evaluar(g.codigo)} className="bg-lime-500 text-slate-900 px-3 py-1 rounded-lg font-bold text-xs mr-2">Evaluar</button>
                             <button onClick={() => ver(g.codigo)} className="bg-blue-600 text-white px-3 py-1 rounded-lg font-bold text-xs">Ver</button>
                           </td>
                         </tr>
@@ -212,6 +408,12 @@
                 </div>
               </div>
               {verGrupo && <Modal grupo={verGrupo} onClose={() => setVerGrupo(null)} />}
+              {evalGrupo && (
+                <Evaluar grupo={evalGrupo} ev={evals[evalGrupo.codigo]}
+                  onEval={(ev) => guardarEval(evalGrupo.codigo, ev)}
+                  onRecargar={async () => { const g = await obtener(evalGrupo.codigo); if (g) setEvalGrupo(g); }}
+                  onClose={() => { setEvalGrupo(null); refrescar(); }} />
+              )}
             </div>
           );
         }

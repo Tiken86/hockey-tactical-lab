@@ -297,6 +297,13 @@
         // La competitiva se quitó en 2026-27 (al final del seminario exponen). crear_grupo en la BD aún mete COMPETITIVA: null: todo se cuenta y recorre por TIPOS, nunca por las claves de data.tasks.
         const TIPOS = Object.keys(TASK_DEFINITIONS);
         const N_TAREAS = TIPOS.length;
+        // La tarea se autoguarda a medias (para no perder un dibujo): solo cuenta como hecha si tiene esto
+        const faltaEnTarea = (t) => !t ? ['todo'] : [
+          !(t.objective || '').trim() && 'objetivo',
+          !(t.rules || '').trim() && 'reglas',
+          !(t.linkedAnalysisIds && t.linkedAnalysisIds.length) && 'problema que ataca',
+        ].filter(Boolean);
+        const tareaCompleta = (t) => faltaEnTarea(t).length === 0;
 
         // Parsea URL de YouTube/Vimeo a {embed, thumb, url}. null si vacío.
         function parseVideo(url) {
@@ -1019,18 +1026,34 @@
           );
         }
 
-        function TaskEditor({ editingTaskType, existingTaskData, analysis, onSave, onCancel, StatusBadge, guia, abrirGuia }) {
+        function TaskEditor({ editingTaskType, existingTaskData, analysis, onSave, onAutoguardar, onCancel, StatusBadge, guia, abrirGuia }) {
             const taskDef = TASK_DEFINITIONS[editingTaskType];
             const tipoDef = TIPOS_TAREA.find(t => t.id === editingTaskType);
             const imageInputRef = useRef(null);
             const [pizarra, setPizarra] = useState(false);
 
-            // INICIALIZAR CON DATOS O BORRADOR PERSISTENTE
-              // La fuente de verdad es la tarea guardada en el grupo (nube). Sin borrador local.
+            // La fuente de verdad es la tarea guardada en el grupo (nube). Sin borrador local.
               const [localData, setLocalData] = useState(() => existingTaskData || {
                 objective: '', players: '', space: '', rules: '', image: null, linkedAnalysisIds: [],
                 adaptMD4: '', adaptMD3: '', progression: '', regression: ''
               });
+
+              // Autoguardado al grupo aunque falten campos: antes solo «Finalizar» guardaba y un dibujo
+              // se perdía al salir o recargar. Al salir del editor se manda lo pendiente.
+              const pendienteRef = useRef(null);
+              const autoRef = useRef(onAutoguardar);
+              autoRef.current = onAutoguardar;
+              const inicioRef = useRef(true);
+              useEffect(() => {
+                if (inicioRef.current) { inicioRef.current = false; return; }
+                pendienteRef.current = localData;
+                const t = setTimeout(() => { pendienteRef.current = null; autoRef.current && autoRef.current(editingTaskType, localData); }, 800);
+                return () => clearTimeout(t);
+              }, [localData]);
+              useEffect(() => () => {
+                if (pendienteRef.current && autoRef.current) autoRef.current(editingTaskType, pendienteRef.current);
+              }, []);
+              const falta = faltaEnTarea(localData);
 
               // Función para comprimir imágenes
               const compressImage = (file, maxWidth = 1000, quality = 0.6) => {
@@ -1110,7 +1133,7 @@
                       onGuardar={({ image, diagram }) => { setLocalData(d => ({ ...d, image, diagram })); setPizarra(false); }} />
                   )}
                   <div className="flex items-center gap-4 mb-6 pt-10 md:pt-0">
-                    <button onClick={onCancel} className="p-2 hover:bg-slate-200 rounded-full"><ChevronRight className="w-6 h-6 rotate-180" /></button>
+                    <button onClick={onCancel} aria-label="Volver a las tareas" className="p-2 hover:bg-slate-200 rounded-full"><ChevronRight className="w-6 h-6 rotate-180" /></button>
                     <div>
                        <div className="flex items-center gap-2">
                            <h2 className="text-xl md:text-2xl font-bold text-slate-800">Diseñando: {taskDef.name}</h2>
@@ -1239,9 +1262,13 @@
                            </div>
                        </div>
 
+                       <p className="text-xs text-slate-500 text-center">
+                         Lo que hacéis se guarda solo en el grupo, también el dibujo.
+                         {falta.length > 0 && <> Para darla por hecha falta: <b>{falta.join(', ')}</b>.</>}
+                       </p>
                        <button
-                         onClick={() => onSave(localData)} 
-                         disabled={!localData.objective || !localData.rules || !localData.linkedAnalysisIds || localData.linkedAnalysisIds.length === 0} 
+                         onClick={() => { pendienteRef.current = null; onSave(localData); }}
+                         disabled={falta.length > 0}
                          className="w-full bg-slate-900 text-white py-4 rounded-lg font-bold hover:bg-slate-800 disabled:opacity-50 flex items-center justify-center gap-2 text-sm md:text-base sticky bottom-4 shadow-xl"
                        >
                          <Save className="w-4 h-4" /> Finalizar y Guardar Tarea
@@ -1572,6 +1599,13 @@
             setEditingTaskType(null);
           };
 
+          // Borrador de la tarea desde el editor: se guarda y se comparte, pero no sale del editor
+          const autoguardarTarea = (type, taskData) => {
+            if (readOnly || !type) return;
+            setData(prev => ({ ...prev, tasks: { ...prev.tasks, [type]: taskData } }));
+            broadcast('task', { type, task: taskData });
+          };
+
           const exportProject = () => {
             const dataStr = JSON.stringify(data, null, 2);
             const link = document.createElement('a');
@@ -1876,7 +1910,7 @@
 
           // 3. DASHBOARD
           if (step === 3) {
-            const completedCount = TIPOS.filter(t => data.tasks && data.tasks[t]).length;
+            const completedCount = TIPOS.filter(t => data.tasks && tareaCompleta(data.tasks[t])).length;
             const miembros = data.members || [];
             const sinApellidos = miembros.filter(m => !(m.nombre || '').trim() || !(m.apellidos || '').trim());
             const miembrosOk = miembros.length > 0 && sinApellidos.length === 0;
@@ -1939,7 +1973,8 @@
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-8">
                     {TIPOS.map((type) => {
-                      const isDone = !!data.tasks[type];
+                      const isDone = tareaCompleta(data.tasks[type]);
+                      const aMedias = !isDone && !!data.tasks[type];
                       return (
                         <div key={type}
                           onClick={() => { if (readOnly) { setStep(5); } else { setEditingTaskType(type); setStep(4); } }}
@@ -1956,6 +1991,11 @@
                           {isDone && (
                             <div className="text-xs font-medium text-green-600 bg-green-50 px-3 py-1 rounded-full inline-block">
                                ¡Diseñada!
+                            </div>
+                          )}
+                          {aMedias && (
+                            <div className="text-xs font-medium text-amber-700 bg-amber-50 px-3 py-1 rounded-full inline-block">
+                               A medias: falta {faltaEnTarea(data.tasks[type]).join(', ')}
                             </div>
                           )}
                         </div>
@@ -1993,6 +2033,7 @@
                 existingTaskData={data.tasks[editingTaskType]}
                 analysis={data.analysis}
                 onSave={saveTask}
+                onAutoguardar={autoguardarTarea}
                 onCancel={() => { setEditingTaskType(null); setStep(3); }}
                 StatusBadge={StatusBadge}
                 guia={guia}

@@ -19,6 +19,7 @@ const datosVacios = (nombre) => ({
 const tarea = (tipo) => ({
   objective: `Objetivo ${tipo}`, space: '20x20', players: '4v4', rules: 'Reglas',
   progression: '', regression: '', adaptMD4: '', adaptMD3: '', image: null,
+  linkedAnalysisIds: [1], // como las que guarda «Finalizar»: sin problema vinculado la tarea cuenta como a medias
 });
 
 class Backend {

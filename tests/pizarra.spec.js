@@ -164,6 +164,30 @@ test('llevar un elemento al fondo o al frente', async ({ browser }) => {
   expect(await orden()).toEqual(['g', 'rect']);
 });
 
+test('el dibujo se guarda en el grupo aunque falten campos, y la tarea queda a medias', async ({ browser }) => {
+  const p = await editorDirigida(browser);
+  await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();
+  await herramienta(p, 'Cono').click();
+  await tocar(p, 0.5, 0.5);
+  await pizarra(p).getByRole('button', { name: 'Guardar dibujo' }).click();
+
+  // Sin objetivo, reglas ni problema: antes no llegaba nada al grupo
+  await esperar(() => backend.data(COD).tasks.DIRIGIDA && backend.data(COD).tasks.DIRIGIDA.diagram, { msg: 'dibujo autoguardado' });
+  expect(backend.data(COD).tasks.DIRIGIDA.image).toMatch(/^data:image\/jpeg;base64,/);
+  await expect(p.getByText('objetivo, reglas, problema que ataca')).toBeVisible();
+
+  await p.getByPlaceholder('Ej: Mejorar la salida de 4...').fill('Objetivo a medias');
+  await p.getByRole('button', { name: 'Volver a las tareas' }).click(); // sale antes del autoguardado: se manda igual
+  await esperar(() => backend.data(COD).tasks.DIRIGIDA.objective === 'Objetivo a medias', { msg: 'pendiente guardado al salir' });
+  await expect(p.getByText('A medias: falta reglas, problema que ataca')).toBeVisible();
+  await expect(p.getByText('¡Diseñada!')).toHaveCount(0);
+
+  // Al volver a entrar, el dibujo sigue ahí
+  await p.getByText('Tarea Dirigida').first().click();
+  await expect(p.getByRole('button', { name: 'Editar dibujo' })).toBeVisible();
+  await expect(p.getByPlaceholder('Ej: Mejorar la salida de 4...')).toHaveValue('Objetivo a medias');
+});
+
 test('subir foto después de dibujar sustituye el dibujo', async ({ browser }) => {
   const p = await editorDirigida(browser);
   await p.getByRole('button', { name: 'Dibujar en la pizarra' }).click();
